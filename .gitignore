@@ -1,0 +1,38 @@
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Environnements virtuels
+.venv/
+venv/
+env/
+.env
+.env.*
+
+# Données globales
+data/*
+!data/.gitkeep
+
+# Poids de modèles
+*.pt
+*.pth
+*.onnx
+*.ckpt
+
+# Journaux
+logs/
+*.log
+
+# Notebooks
+.ipynb_checkpoints/
+
+# macOS
+.DS_Store
+
+# VS Code
+.vscode/
+
+# Windows
+Thumbs.db
