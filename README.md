@@ -28,7 +28,7 @@ Aide à l'orientation de lésions cutanées à partir d'une photo : un site web 
 | DDI | Évaluation externe |
 | Archive ISIC | Selon les licences |
 
-Les images ne sont **pas** versionnées dans ce dépôt (licences, taille). Voir [docs/](docs/) pour l'accès et les licences : `[à compléter]`.
+Les images ne sont **pas** versionnées dans ce dépôt (licences, taille). Voir [docs/](docs/donnees.md) pour l'accès et les licences : `docs/donnees.md`.
 
 ## Structure du dépôt
 
@@ -62,17 +62,17 @@ uvicorn [à compléter : module]:app --reload
 
 Routes prévues : `POST /analyze`, `GET /health`, `GET /model-info`, `GET /metrics`, documentation interactive sur `GET /docs`.
 
-Poids du modèle : à télécharger depuis `[à compléter]` et à placer dans `[à compléter]`.
+Poids du modèle : à télécharger depuis [Google drive](https://drive.google.com/file/d/15O0tOn765eeypYwy2u4s38abMiTlUpWE/view?usp=drive_link) et à placer dans `data/raw`.
 
 ## Organisation de l'équipe
 
 | Rôle | Responsable |
 |------|-------------|
 | P1 Coordination, documentation et qualité | Monteiro Marie-Christy |
-| P2 Données et évaluation | Mouchili Nabil et Monteiro Marie-Christy|
-| P3 Modélisation | Nikiema Benji, Mouchili Nabil et Kemayou Childeric |
-| P4 Backend FastAPI | Nikiema Benji, Sybel Ashley et Kemayou Childeric |
-| P5 Frontend | Sybel Ashley |
+| P2 Données et évaluation | Nikiema Benji et Monteiro Marie-Christy|
+| P3 Modélisation | Mouchili Nabil et Kemayou Childeric |
+| P4 Backend FastAPI | Mouchili Nabil et Kemayou Childeric |
+| P5 Frontend | Sybel Ashley et Nikiema Benji |
 
 ### Règles de travail
 
@@ -87,4 +87,4 @@ Projet en cours (cadrage). Version du cahier des charges : 0.1.
 
 ## Licence
 
-`[à compléter]`. Les jeux de données conservent leurs propres licences.
+`MIT License`. Les jeux de données conservent leurs propres licences.
