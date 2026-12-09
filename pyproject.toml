@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dermascan-p2"
+version = "0.1.0"
+description = "Reproducible data audit and model evaluation for DermaScanAI"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  "numpy>=2.2,<3", "scipy>=1.15,<2", "scikit-learn>=1.6,<2",
+  "polars>=1.30,<2", "pyarrow>=20,<25", "pandera[polars]>=0.24,<1",
+  "pydantic>=2.11,<3", "pyyaml>=6,<7", "typer>=0.16,<1", "rich>=14,<15",
+  "pillow>=11.2,<14", "opencv-python-headless>=4.11,<5", "imagehash>=4.3,<5",
+  "httpx>=0.28,<1", "plotly>=6,<7",
+]
+
+[project.optional-dependencies]
+dashboard = ["streamlit>=1.45,<2"]
+tracking = ["mlflow-skinny>=3,<4"]
+versioning = ["dvc>=3.60,<4"]
+explorer = ["fiftyone>=1.5,<2"]
+
+[dependency-groups]
+dev = ["pytest>=8.3,<10", "pytest-cov>=6,<8", "ruff>=0.11,<1", "mypy>=1.15,<2", "types-PyYAML>=6", "pre-commit>=4,<5"]
+
+[project.scripts]
+dermascan = "dermascan.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dermascan"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/p2"]
+addopts = "-ra --basetemp=.pytest_cache/tmp"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501", "B008"]
+
+[tool.mypy]
+files = ["src/dermascan"]
+ignore_missing_imports = true
+check_untyped_defs = true
+disable_error_code = ["import-untyped"]

@@ -1,0 +1,22 @@
+name: P2 data and evaluation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.13.13'
+          enable-cache: true
+      - run: uv sync --frozen --group dev --extra dashboard --extra tracking
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run pytest --cov=dermascan --cov-report=term-missing
+      - run: uv run dermascan demo --output reports/ci-synthetic

@@ -1,0 +1,53 @@
+schema_version: '1.0'
+verified_on: '2026-12-09'
+datasets:
+  ham10000:
+    version: 'Unconfirmed: pin the downloaded release'
+    source: 'https://doi.org/10.7910/DVN/DBW86T'
+    license: 'CC BY-NC 4.0 reported in repository; official API verification blocked (403)'
+    license_verified: false
+    access: manual
+    nominal_images: 10015
+    role: internal
+    image_type: dermoscopy
+    restrictions: 'Non-commercial; verify release terms before acquisition. No Fitzpatrick field in the standard metadata schema.'
+  pad_ufes_20:
+    version: '1'
+    source: 'https://data.mendeley.com/datasets/zr7vgbcyr2/1'
+    license: 'CC BY 4.0'
+    license_verified: true
+    access: public
+    nominal_images: 2298
+    role: external
+    image_type: clinical_smartphone
+    restrictions: 'Attribution required. Preserve patient and lesion IDs and annotated Fitzpatrick values.'
+  ddi:
+    version: 'Pin individual authorized release'
+    source: 'https://ddi-dataset.github.io/'
+    license: 'Stanford Research Use Agreement'
+    license_verified: true
+    access: individual_registration
+    nominal_images: 656
+    role: external
+    image_type: clinical
+    restrictions: 'Individual non-commercial research registration; no redistribution or shared download link; derivative-work restriction requires clarification before transformations.'
+  isic:
+    version: 'Collection and image IDs must be pinned'
+    source: 'https://www.isic-archive.com/blank-1'
+    license: 'Per-image CC0 / CC BY / CC BY-NC; preserve attribution'
+    license_verified: true
+    access: per_image_review
+    nominal_images: null
+    role: external
+    image_type: unknown
+    restrictions: 'No global blanket license. Check overlap with HAM10000 and model pretraining; demographics are not guaranteed.'
+  scin:
+    version: 'Optional; not enabled'
+    source: 'https://github.com/google-research-datasets/scin/blob/main/LICENSE'
+    license: 'SCIN Data Use License'
+    license_verified: true
+    access: manual
+    nominal_images: null
+    role: external
+    image_type: clinical
+    restrictions: 'Optional exploratory dataset. Labels are not a biopsy-proven malignancy reference. Review complete terms and annotation provenance.'

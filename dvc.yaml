@@ -1,0 +1,18 @@
+stages:
+  audit:
+    cmd: uv run dermascan data audit data/metadata/catalogue.parquet data/raw data/audit
+    deps:
+      - data/metadata/catalogue.parquet
+      - data/raw
+      - src/dermascan/data.py
+      - src/dermascan/schema.py
+    outs:
+      - data/audit
+  split:
+    cmd: uv run dermascan data split data/audit/catalogue.parquet data/splits/v1
+    deps:
+      - data/audit/catalogue.parquet
+      - src/dermascan/split.py
+    outs:
+      - data/splits/v1:
+          persist: true

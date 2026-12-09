@@ -1,0 +1,82 @@
+{
+  "additionalProperties": true,
+  "properties": {
+    "schema_version": {
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "model_version": {
+      "title": "Model Version",
+      "type": "string"
+    },
+    "dataset_version": {
+      "title": "Dataset Version",
+      "type": "string"
+    },
+    "endpoint": {
+      "title": "Endpoint",
+      "type": "string"
+    },
+    "synthetic": {
+      "title": "Synthetic",
+      "type": "boolean"
+    },
+    "metrics": {
+      "additionalProperties": true,
+      "title": "Metrics",
+      "type": "object"
+    },
+    "thresholds": {
+      "additionalProperties": true,
+      "title": "Thresholds",
+      "type": "object"
+    },
+    "calibration": {
+      "additionalProperties": true,
+      "title": "Calibration",
+      "type": "object"
+    },
+    "rejection_rate": {
+      "title": "Rejection Rate",
+      "type": "number"
+    },
+    "confidence_intervals": {
+      "additionalProperties": true,
+      "title": "Confidence Intervals",
+      "type": "object"
+    },
+    "subgroup_metrics": {
+      "additionalProperties": true,
+      "title": "Subgroup Metrics",
+      "type": "object"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "evaluation_date": {
+      "title": "Evaluation Date",
+      "type": "string"
+    }
+  },
+  "required": [
+    "model_version",
+    "dataset_version",
+    "endpoint",
+    "synthetic",
+    "metrics",
+    "thresholds",
+    "calibration",
+    "rejection_rate",
+    "confidence_intervals",
+    "subgroup_metrics",
+    "limitations",
+    "evaluation_date"
+  ],
+  "title": "EvaluationExport",
+  "type": "object"
+}

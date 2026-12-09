@@ -83,6 +83,18 @@ Poids du modèle : à télécharger depuis [Google drive](https://drive.google.c
 
 ## Statut
 
+### P2 : données et évaluation
+
+Le moteur P2, sa CLI, ses tests et son dashboard local sont documentés dans [docs/p2/README.md](docs/p2/README.md). Installation indépendante des dépendances API/entraînement :
+
+```bash
+uv sync --frozen --group dev --extra dashboard --extra tracking
+uv run dermascan demo
+uv run streamlit run dashboard/app.py
+```
+
+La démonstration utilise uniquement des données synthétiques. Les modèles M0-M3 et les jeux médicaux réels restent à acquérir/évaluer. Voir [le suivi P2](docs/p2/PROGRESS.md) et [les contrats d’échange](docs/p2/CONTRACTS.md).
+
 Projet en cours (cadrage). Version du cahier des charges : 0.1.
 
 ## Licence

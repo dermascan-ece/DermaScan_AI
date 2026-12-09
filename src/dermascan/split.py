@@ -1,0 +1,162 @@
+"""Reproducible, frozen grouped splits with cross-dataset leakage checks."""
+
+import json
+import shutil
+import tempfile
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import polars as pl
+from sklearn.model_selection import GroupShuffleSplit
+
+from dermascan.data import identity_groups
+from dermascan.io import fingerprint, sha256, write_json
+from dermascan.schema import validate_metadata
+
+
+def verify_split(output: Path) -> dict[str, Any]:
+    manifest = json.loads((output / "split_manifest.json").read_text(encoding="utf-8"))
+    for name, digest in manifest["files"].items():
+        if sha256(output / name) != digest:
+            raise ValueError(f"Frozen split modified: {name}")
+    return manifest
+
+
+def _holdout(
+    labels: np.ndarray, groups: np.ndarray, fraction: float, seed: int
+) -> tuple[np.ndarray, np.ndarray]:
+    if len(set(groups)) < 2:
+        raise ValueError("Insufficient independent groups for a split")
+    best = None
+    best_score = float("inf")
+    classes = np.unique(labels)
+    for left, right in GroupShuffleSplit(n_splits=128, test_size=fraction, random_state=seed).split(
+        labels, labels, groups
+    ):
+        score = abs(len(right) / len(labels) - fraction)
+        for value in classes:
+            target = np.mean(labels == value)
+            score += abs(np.mean(labels[right] == value) - target)
+            score += abs(np.mean(labels[left] == value) - target)
+            score += 10 * (not np.any(labels[left] == value) or not np.any(labels[right] == value))
+        if score < best_score:
+            best, best_score = (left, right), score
+    if best is None:
+        raise ValueError("No valid split")
+    return best
+
+
+def freeze_split(
+    frame: pl.DataFrame,
+    output: Path,
+    seed: int = 42,
+    validation_fraction: float = 0.15,
+    test_fraction: float = 0.15,
+) -> dict[str, Any]:
+    if not (
+        0 < validation_fraction < 1
+        and 0 < test_fraction < 1
+        and validation_fraction + test_fraction < 1
+    ):
+        raise ValueError("Validation and test fractions must be positive and sum to less than one")
+    frame = validate_metadata(frame).sort("image_id")
+    rows = frame.to_dicts()
+    for row in rows:
+        if row.get("audit_status") != "readable" or not row.get("image_hash"):
+            raise ValueError(
+                "Split requires a readable, SHA-256-audited catalogue; review exclusions explicitly"
+            )
+        if row["role"] == "internal" and not (row.get("patient_id") or row.get("lesion_id")):
+            raise ValueError(
+                "Internal rows require patient_id or lesion_id; image-wise fallback is forbidden"
+            )
+    groups = identity_groups(frame)
+    frame = frame.with_columns(pl.Series("group_id", groups))
+    roles: dict[str, set[str]] = {}
+    for group, row in zip(groups, rows, strict=True):
+        roles.setdefault(group, set()).add(row["role"])
+    if any(len(values) > 1 for values in roles.values()):
+        raise ValueError(
+            "Known overlap between internal and external datasets; resolve before splitting"
+        )
+    request = {
+        "catalogue": fingerprint(frame.to_dicts()),
+        "seed": seed,
+        "validation_fraction": validation_fraction,
+        "test_fraction": test_fraction,
+    }
+    if output.exists():
+        manifest = verify_split(output)
+        if manifest["request"] != request:
+            raise ValueError(
+                "Frozen split already exists with different inputs; use a new version directory"
+            )
+        return manifest
+    internal = frame.filter(pl.col("role") == "internal")
+    if internal.is_empty():
+        raise ValueError("No internal observations")
+    labels = internal["original_label"].to_numpy()
+    group_array = internal["group_id"].to_numpy()
+    if len(set(group_array)) < 3:
+        raise ValueError("At least three independent groups are required")
+    development, test = _holdout(labels, group_array, test_fraction, seed)
+    train_local, val_local = _holdout(
+        labels[development],
+        group_array[development],
+        validation_fraction / (1 - test_fraction),
+        seed + 1,
+    )
+    assignments = np.full(len(internal), "test", dtype=object)
+    assignments[development[train_local]] = "train"
+    assignments[development[val_local]] = "validation"
+    internal = internal.with_columns(pl.Series("split", assignments.tolist()))
+    external = frame.filter(pl.col("role") == "external").with_columns(
+        pl.lit("external").alias("split")
+    )
+    combined = pl.concat([internal, external], how="vertical")
+    if combined.group_by("group_id").agg(pl.col("split").n_unique())["split"].max() != 1:
+        raise AssertionError("Group leakage")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix="split-", dir=output.parent))
+    try:
+        files = {}
+        counts: dict[str, Any] = {}
+        warnings = []
+        for name in ["train", "validation", "test", "external"]:
+            subset = combined.filter(pl.col("split") == name)
+            subset.write_parquet(staging / f"{name}.parquet")
+            files[f"{name}.parquet"] = sha256(staging / f"{name}.parquet")
+            counts[name] = {
+                "images": len(subset),
+                "groups": subset["group_id"].n_unique(),
+                "classes": dict(subset["original_label"].value_counts().iter_rows()),
+            }
+            if name != "external" and len(counts[name]["classes"]) < len(set(labels)):
+                warnings.append(
+                    f"{name}: at least one class is absent; review rare groups before training"
+                )
+        manifest = {
+            "schema_version": "1.0",
+            "request": request,
+            "files": files,
+            "counts": counts,
+            "warnings": warnings,
+            "frozen": True,
+            "limitations": [
+                "No known overlap is not proof of unknown patient independence.",
+                "Proportions are approximate under grouping constraints.",
+            ],
+        }
+        write_json(staging / "split_manifest.json", manifest)
+        (staging / "split_report.md").write_text(
+            "# Découpage figé\n\nNe pas ajuster modèle, calibration ou seuils sur test.\n\n```json\n"
+            + json.dumps(manifest, indent=2, ensure_ascii=False)
+            + "\n```",
+            encoding="utf-8",
+        )
+        staging.rename(output)
+    except Exception:
+        shutil.rmtree(staging)
+        raise
+    return manifest
