@@ -1,3 +1,5 @@
+> **Situation 0.4.0 :** voir [PROGRESS.md](PROGRESS.md) et [REPORT_V04.md](REPORT_V04.md). Les sections 0.3 ci-dessous décrivent l'historique : les masques sont désormais identifiés et autorisés pour la recherche CC BY-NC 4.0; PAD reste en quarantaine. Candidat actuel : 7 673 / 1 161 / 1 179, non gelé. Paquet P3 et documentation actuelle : [INTEGRATION_P3_V04.md](INTEGRATION_P3_V04.md).
+
 # Transmission à P4
 
 Consommer `performance_public.json` après une évaluation officielle approuvée. Le JSON Schema versionné est dans `docs/p2/metrics.schema.json`; chaque évaluation le réexporte. Les champs principaux sont model_version, dataset_version, endpoint, metrics, thresholds, calibration, rejection_rate, confidence_intervals, subgroup_metrics, limitations et evaluation_date.

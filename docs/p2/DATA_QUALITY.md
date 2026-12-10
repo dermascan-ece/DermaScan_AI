@@ -1,3 +1,5 @@
+> **Situation 0.4.0 :** voir [PROGRESS.md](PROGRESS.md) et [REPORT_V04.md](REPORT_V04.md). Les sections 0.3 ci-dessous décrivent l'historique : les masques sont désormais identifiés et autorisés pour la recherche CC BY-NC 4.0; PAD reste en quarantaine. Candidat actuel : 7 673 / 1 161 / 1 179, non gelé. Paquet P3 et documentation actuelle : [INTEGRATION_P3_V04.md](INTEGRATION_P3_V04.md).
+
 # Audit et décisions de qualité
 
 HAM10000 v4 acquis : 10 015 fichiers d’images lisibles, aucune image manquante/corrompue détectée dans le catalogue référencé, toutes 600×450. Deux groupes de doublons exacts, sans conflit d’étiquette dans ces groupes. Les 10 015 identifiants patient et annotations de phototype sont absents; les 7 470 identifiants lésion sont disponibles.

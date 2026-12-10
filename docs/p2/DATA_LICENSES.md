@@ -1,3 +1,5 @@
+> **Situation 0.4.0 :** voir [PROGRESS.md](PROGRESS.md) et [REPORT_V04.md](REPORT_V04.md). Les sections 0.3 ci-dessous décrivent l'historique : les masques sont désormais identifiés et autorisés pour la recherche CC BY-NC 4.0; PAD reste en quarantaine. Candidat actuel : 7 673 / 1 161 / 1 179, non gelé. Paquet P3 et documentation actuelle : [INTEGRATION_P3_V04.md](INTEGRATION_P3_V04.md).
+
 # Données et licences — mise à jour 0.3.0
 
 | Source identifiée dans raw.zip | Observations mesurées | Provenance / droits / décision |
@@ -25,3 +27,7 @@ DDI est absent de raw.zip. L’utilisateur doit suivre le lien officiel [AIMI de
 ISIC collection 66 reste un recouvrement complet HAM (10 015 métadonnées); aucune seconde copie d’images nécessaire. SCIN, Fitzpatrick17k, Derm7pt, BCN20000 et SIIM-ISIC restent des sources étudiées dans DATASET_CATALOG.md; leur téléchargement n’a pas été justifié tant que les données déjà disponibles demandent encore une revue. DDI ne peut être remplacé par des phototypes estimés.
 
 Les 11 288 fichiers photographiques uniques aux droits revus ne sont pas 11 288 exemples validés pour un test clinique. La définition des classes, les exclusions, le préentraînement et le protocole doivent être revus avec P3/P1 et les deux P2.
+
+## Preuve spécifique des masques — 0.4.0
+
+[Dataverse officiel](https://doi.org/10.7910/DVN/DBW86T), v4, fichier 3838943 : 10 808 743 octets, MD5 officiel vérifié, SHA local `6d88d7df8cc806c938932939d50c17fb9ad206c143343e4702c81cf3453c1e7a`. Les 10 015 masques sont byte-identiques aux membres officiels; AppleDouble exclu. Distribution CC BY-NC 4.0, curation annoncée par un dermatologue; attribuer Tschandl et al. 2020. La quarantaine de licence spécifique peut être levée pour la recherche documentée; l'extension segmentation reste soumise au protocole équipe, sans prétendre une validation médicale indépendante. Voir MASKS_V04.md.

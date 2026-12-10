@@ -12,7 +12,12 @@ from PIL import Image, ImageOps
 from dermascan.io import fingerprint, safe_path, sha256, write_json
 
 
-def conservative_constraints(frame: pl.DataFrame, pairs: list[dict[str, Any]]) -> pl.DataFrame:
+def conservative_constraints(
+    frame: pl.DataFrame,
+    pairs: list[dict[str, Any]],
+    *,
+    methods: tuple[str, ...] = ("perceptual_hash",),
+) -> pl.DataFrame:
     """Co-locate every pHash candidate without asserting a duplicate or diagnosis.
 
     This is a candidate scenario only. Human protocol approval is still required.
@@ -28,7 +33,7 @@ def conservative_constraints(frame: pl.DataFrame, pairs: list[dict[str, Any]]) -
         return value
 
     for pair in pairs:
-        if "perceptual_hash" not in pair.get("distances", {}):
+        if not set(methods).intersection(pair.get("distances", {})):
             continue
         if pair["left"] not in parent or pair["right"] not in parent:
             continue
@@ -37,7 +42,10 @@ def conservative_constraints(frame: pl.DataFrame, pairs: list[dict[str, Any]]) -
     for identifier in ids:
         components.setdefault(find(identifier), []).append(identifier)
     groups = {
-        identifier: "provisional-phash:" + min(group)
+        identifier: (
+            "provisional-phash:" if methods == ("perceptual_hash",) else "provisional-allhash:"
+        )
+        + min(group)
         for group in components.values()
         if len(group) > 1
         for identifier in group

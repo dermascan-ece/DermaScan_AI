@@ -88,12 +88,12 @@ Poids du modèle : à télécharger depuis [Google drive](https://drive.google.c
 Le moteur P2, sa CLI, ses tests et son dashboard local sont documentés dans [docs/p2/README.md](docs/p2/README.md). Installation indépendante des dépendances API/entraînement :
 
 ```bash
-uv sync --frozen --group dev --extra dashboard --extra tracking
+uv sync --frozen --group dev --extra acquisition --extra analytics --extra dashboard --extra tracking --extra reports
 uv run dermascan demo
 uv run streamlit run dashboard/app.py
 ```
 
-Le moteur P2 0.3.0 a importe et audite raw.zip : 3 sources, 13 592 photographies lisibles et 13 571 fichiers uniques par SHA-256. Les masques restent distincts des photos. PAD demeure en quarantaine de provenance; le candidat HAM conservateur attend la revue du protocole. Les modeles officiels restent a recevoir/evaluer. Voir [le suivi P2](docs/p2/PROGRESS.md), [les licences](docs/p2/DATA_LICENSES.md) et [les contrats](docs/p2/CONTRACTS.md).
+Le moteur P2 **0.4.0** vérifie 3 sources, 13 592 photographies lisibles et 13 571 fichiers uniques globalement par SHA-256. Les 10 015 masques ont désormais une provenance et des droits de recherche vérifiés. Les 7 030 similarités sont priorisées et accessibles en revue croisée persistante; aucun avis humain n'est inventé. Le candidat HAM unique (7 673 / 1 161 / 1 179) et le paquet P3 avec test sans labels attendent l'approbation du protocole. PAD reste en quarantaine; aucun modèle officiel évalué. Voir [le rapport](docs/p2/REPORT_V04.md), [le suivi](docs/p2/PROGRESS.md), [les licences](docs/p2/DATA_LICENSES.md) et [le guide P3](docs/p2/INTEGRATION_P3_V04.md).
 
 Projet en cours (cadrage). Version du cahier des charges : 0.1.
 

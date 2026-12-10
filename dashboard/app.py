@@ -96,13 +96,15 @@ split = read_json(Path(split_choice)) if split_choice != "Aucun" else None
 if not audit and audits:
     audit_path = audits[0]
     audit = read_json(audit_path)
-if audit_path and audit_path.parent.name == "audit" and "unified-v0.3.0" in str(audit_path):
+if audit_path and audit_path.parent.name == "audit" and "unified-v" in str(audit_path):
     st.caption(
         "Catalogue réel unifié · HAM10000 + ISIC 2016 + PAD local · masques et fichiers macOS exclus des photographies"
     )
 if not split and splits:
-    split_choice = str(splits[0])
-    split = read_json(splits[0])
+    preferred = Path("data/splits/v0.4.0/allhash_guard_unique/split_manifest.json")
+    selected_split = preferred if preferred in splits else splits[0]
+    split_choice = str(selected_split)
+    split = read_json(selected_split)
 
 st.subheader(page)
 if page == "Overview":
@@ -170,6 +172,19 @@ elif page in ["Dataset Explorer", "Data Quality"]:
         cols[1].metric("Candidats de similarité", audit["near_duplicate_candidates"])
         cols[2].metric("Conflits de catégories sur doublons", len(audit["annotation_conflicts"]))
         st.caption("Un candidat ou un signal de flou ne constitue pas un rejet clinique.")
+        if mode == "Résultats réels" and st.checkbox("Ouvrir la revue persistante et croisée P2"):
+            from dermascan.dashboard_review import review_panel
+
+            review_panel(
+                Path("reports/v0.4.0/review/queue.json"),
+                Path("data/unified/v0.3.0/ham_conservative.parquet"),
+                Path("data/raw/ham10000"),
+                Path("data/reviews/v0.4.0.sqlite3"),
+            )
+        mask_summary = Path("reports/v0.4.0/masks/mask_audit_summary.json")
+        if mode == "Résultats réels" and mask_summary.is_file():
+            with st.expander("Masques : audit morphologique et limites"):
+                st.json(read_json(mask_summary))
         st.json(
             {
                 "status": audit["status"],
@@ -207,7 +222,7 @@ elif page in ["Dataset Explorer", "Data Quality"]:
                     st.text_input(
                         "Racine des images de revue",
                         "."
-                        if audit_path and "unified-v0.3.0" in str(audit_path)
+                        if audit_path and "unified-v" in str(audit_path)
                         else "data/raw/ham10000",
                     )
                 )
@@ -272,7 +287,7 @@ elif page in ["Dataset Explorer", "Data Quality"]:
                     st.text_input(
                         "Racine des images",
                         "."
-                        if audit_path and "unified-v0.3.0" in str(audit_path)
+                        if audit_path and "unified-v" in str(audit_path)
                         else "data/raw/ham10000",
                     )
                 )
@@ -287,6 +302,30 @@ elif page in ["Dataset Explorer", "Data Quality"]:
                 else:
                     st.info("Visualisation bloquée : provenance ou autorisation à vérifier.")
 elif page == "Data Split":
+    comparison_path = Path("data/splits/v0.4.0/split_comparison.json")
+    if mode == "Résultats réels" and comparison_path.is_file():
+        comparison = read_json(comparison_path)
+        st.caption("Comparaison de qualité des découpages, sans performance de modèle.")
+        st.dataframe(
+            [
+                {
+                    "Stratégie": name,
+                    "Images": item["images"],
+                    "Plus grand groupe provisoire": item["largest_component_images"],
+                    "Paires suspectes traversantes": item["unconfirmed_cross_partition_pairs"],
+                    **{
+                        part: item["counts"][part]["images"]
+                        for part in ["train", "validation", "test"]
+                    },
+                }
+                for name, item in comparison["studies"].items()
+            ],
+            hide_index=True,
+            width="stretch",
+        )
+        st.warning(
+            "Proposition : allhash_guard_unique. Le regroupement conservateur traite les liens connus sans confirmer une identité clinique. Validation P2/P3 requise."
+        )
     if not split:
         st.info("Découpage indisponible.")
     else:
@@ -354,6 +393,26 @@ elif page == "Experiment Tracking":
         "Ouvrir MLflow avec `uv run mlflow ui --backend-store-uri ./mlruns --host 127.0.0.1`. Aucun transfert de données."
     )
     st.dataframe(runs, width="stretch")
+elif page == "Reports" and not result:
+    st.info("Non évalué — rapports de données disponibles; aucun score officiel de modèle.")
+    for label, filename in [
+        ("Résumé des données", "reports/real/unified-v0.4.0/data_summary.json"),
+        ("Priorisation des similarités", "reports/v0.4.0/review/queue_summary.json"),
+        ("Audit des masques", "reports/v0.4.0/masks/mask_audit_summary.json"),
+        ("Performance du pipeline", "reports/v0.4.0/similarity_benchmark.json"),
+        ("Avancement P2", "docs/p2/PROGRESS.md"),
+        ("Rapport scientifique", "docs/p2/REPORT_V04.md"),
+    ]:
+        target = Path(filename)
+        if target.is_file():
+            st.download_button(label, target.read_bytes(), target.name)
+    figure_root = Path("reports/v0.4.0/figures")
+    for target in sorted(figure_root.glob("*.png")):
+        with st.expander(target.stem):
+            st.image(str(target))
+            pdf = target.with_suffix(".pdf")
+            if pdf.is_file():
+                st.download_button("Télécharger PDF", pdf.read_bytes(), pdf.name, key=pdf.stem)
 elif not result:
     st.info(
         "Non évalué — Données indisponibles. P3 doit fournir les prédictions, puis P2 exécute fit et evaluate sur le découpage approuvé."

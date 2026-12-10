@@ -30,6 +30,45 @@ console = Console()
 ExistingFile = Annotated[Path, typer.Argument(exists=True, dir_okay=False)]
 
 
+@data_app.command("prioritize")
+def prioritize_command(
+    catalogue: ExistingFile, pairs: ExistingFile, image_root: Path, output: Path
+) -> None:
+    """Prioriser les candidats dHash traversants, sans confirmer leur identité."""
+    from dermascan.review_store import organize_queue
+    from dermascan.similarity import rank_pairs
+
+    console.print_json(data=rank_pairs(catalogue, pairs, image_root, output))
+    console.print_json(data=organize_queue(output / "ranked_pairs.json", output / "review"))
+
+
+@data_app.command("split-study")
+def split_study_command(catalogue: ExistingFile, pairs: ExistingFile, output: Path) -> None:
+    from dermascan.split_study import compare_strategies
+
+    console.print_json(data=compare_strategies(catalogue, pairs, output))
+
+
+@data_app.command("p3-package")
+def package_command(split: Path, output: Path) -> None:
+    from dermascan.data_package import build_package
+
+    console.print_json(data=build_package(split, output))
+
+
+@data_app.command("mask-audit")
+def mask_audit_command(
+    masks: ExistingFile,
+    photographs: ExistingFile,
+    image_root: Path,
+    output: Path,
+    provenance: Path | None = None,
+) -> None:
+    from dermascan.segmentation import audit_mask_assets
+
+    console.print_json(data=audit_mask_assets(masks, photographs, image_root, output, provenance))
+
+
 @data_app.command("registry")
 def show_registry(config: Path = Path("configs/datasets.yaml")) -> None:
     console.print_json(data=registry(config))

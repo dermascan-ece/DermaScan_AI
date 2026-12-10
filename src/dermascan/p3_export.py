@@ -7,7 +7,6 @@ import numpy as np
 import polars as pl
 from PIL import Image, ImageOps
 
-from dermascan.evaluation import align
 from dermascan.io import safe_path, sha256, write_json
 
 
@@ -26,6 +25,8 @@ def export_predictions(
     """
     if batch_size < 1 or len(classes) < 2 or len(set(classes)) != len(classes):
         raise ValueError("Positive batch size and unique class names are required")
+    if reference["image_id"].null_count() or reference["image_id"].n_unique() != len(reference):
+        raise ValueError("Reference image IDs must be unique and non-null")
     if output.exists():
         raise ValueError("Version prediction exports instead of overwriting")
     probabilities = []
@@ -50,7 +51,11 @@ def export_predictions(
             **{f"prob_{name}": values[:, i] for i, name in enumerate(classes)},
         }
     )
-    align(reference, result, classes)
+    # P3 must be able to export a blinded test without access to its true labels.
+    if not np.isfinite(values).all() or np.any(values < 0) or np.any(values > 1):
+        raise ValueError("Probabilities must be finite values in [0,1]")
+    if not np.allclose(values.sum(axis=1), 1, atol=1e-6, rtol=0):
+        raise ValueError("Class probabilities must sum to one")
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = output.with_suffix(".partial.parquet")
     result.write_parquet(temporary)

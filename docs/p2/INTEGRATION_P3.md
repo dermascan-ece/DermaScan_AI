@@ -1,3 +1,5 @@
+> **Situation 0.4.0 :** voir [PROGRESS.md](PROGRESS.md) et [REPORT_V04.md](REPORT_V04.md). Les sections 0.3 ci-dessous décrivent l'historique : les masques sont désormais identifiés et autorisés pour la recherche CC BY-NC 4.0; PAD reste en quarantaine. Candidat actuel : 7 673 / 1 161 / 1 179, non gelé. Paquet P3 et documentation actuelle : [INTEGRATION_P3_V04.md](INTEGRATION_P3_V04.md).
+
 # Transmission à P3
 
 1. Lire EVALUATION_PROTOCOL.md et DATA_QUALITY.md. Le découpage réel est candidat, pas approuvé. Ne pas entraîner les modèles officiels sur cette proposition avant la revue des doublons et de l’endpoint.

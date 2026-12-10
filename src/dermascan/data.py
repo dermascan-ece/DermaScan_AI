@@ -343,6 +343,7 @@ def identity_groups(frame: pl.DataFrame) -> list[str]:
             "duplicate_group",
             "augmentation_parent_id",
             "split_constraint_group",
+            "confirmed_relation_group",
         ]:
             value = row.get(field)
             if value is None or str(value).strip() == "":
@@ -356,6 +357,7 @@ def identity_groups(frame: pl.DataFrame) -> list[str]:
                     "duplicate_group",
                     "augmentation_parent_id",
                     "split_constraint_group",
+                    "confirmed_relation_group",
                 }
                 else (field, row["dataset"], str(value))
             )

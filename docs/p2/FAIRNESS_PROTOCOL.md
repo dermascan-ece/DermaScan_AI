@@ -13,3 +13,11 @@ Fairlearn n’est pas ajouté pour réécrire des métriques déjà explicites. 
 
 
 Sur le miroir observé, les phototypes V/VI ont respectivement 10 et 1 image, donc ne suffisent pas à une estimation fiable des performances. L’absence de prédictions officielles et la quarantaine empêchent toute performance réelle par phototype. Les distributions d’annotations peuvent être décrites sans inventer des sensibilités/AUC.
+
+## Application 0.4.0 et choix Fairlearn
+
+Les annotations manquantes sont une limite d'identification, jamais imputées par un réseau ou une supposition ethnique. Distinguer Fitzpatrick déclaré/annoté, Monk et teinte mesurée; ne pas mélanger ces échelles. Les cohortes HAM/ISIC n'ont pas les phototypes nécessaires; PAD conserve les manquants et sa quarantaine. DDI est absent : les résultats par teinte sont donc Non mesurables à ce stade.
+
+Après protocole et prédictions : rapporter effectifs totaux/positifs/négatifs par groupe et par type d'image, sensibilité, spécificité, FNR/FPR, AUROC, calibration, rejet et IC groupés. Les groupes sans deux classes n'ont pas d'AUC; les petits effectifs et réplicats bootstrap invalides donnent null et un avertissement, jamais un score parfait. Comparer les écarts sur les mêmes tirages de patients/lésions; les patients inconnus limitent les IC à la granularité disponible. Décrire le mécanisme de sélection et les données manquantes; ajuster l'interprétation aux changements de distribution clinique/dermoscopique, sans conclure une causalité à partir de différences brutes.
+
+[Fairlearn MetricFrame](https://fairlearn.org/main/user_guide/assessment/perform_fairness_assessment.html) fournit une structuration pertinente des métriques par groupes. Le moteur existant offre déjà ces agrégats et des IC groupés appariés; ajouter Fairlearn sans modification du protocole doublerait les dépendances sans gain ici. Il n'est pas installé dans le core et aucune exécution Fairlearn réelle n'est revendiquée. Aucun seuil par groupe n'est ajusté sur test; préspécifier la question, les groupes et la gestion des comparaisons multiples avec l'équipe.
