@@ -80,10 +80,10 @@ def test_transitive_patient_lesion_and_duplicate_components(catalogue):
 
 def test_split_freezes_reproduces_and_detects_tampering(catalogue, tmp_path):
     a, b = tmp_path / "v1", tmp_path / "v2"
-    first = freeze_split(catalogue, a)
-    second = freeze_split(catalogue.reverse(), b)
+    first = freeze_split(catalogue, a, synthetic=True)
+    second = freeze_split(catalogue.reverse(), b, synthetic=True)
     assert first["files"] == second["files"]
-    assert freeze_split(catalogue, a) == first
+    assert freeze_split(catalogue, a, synthetic=True) == first
     seen = {}
     for name in ["train", "validation", "test"]:
         frame = pl.read_parquet(a / f"{name}.parquet")
@@ -94,7 +94,7 @@ def test_split_freezes_reproduces_and_detects_tampering(catalogue, tmp_path):
         catalogue
     )
     with pytest.raises(ValueError, match="different inputs"):
-        freeze_split(catalogue, a, seed=7)
+        freeze_split(catalogue, a, seed=7, synthetic=True)
     with (a / "test.parquet").open("ab") as stream:
         stream.write(b"tamper")
     with pytest.raises(ValueError, match="modified"):
@@ -111,7 +111,7 @@ def test_split_freezes_reproduces_and_detects_tampering(catalogue, tmp_path):
 def test_split_rejects_unsafe_catalogues(catalogue, tmp_path, change, match):
     bad = catalogue.with_columns([pl.lit(value).alias(key) for key, value in change.items()])
     with pytest.raises(ValueError, match=match):
-        freeze_split(bad, tmp_path / "split")
+        freeze_split(bad, tmp_path / "split", synthetic=True)
 
 
 def test_external_overlap_rejected(catalogue, tmp_path):
@@ -121,9 +121,9 @@ def test_external_overlap_rejected(catalogue, tmp_path):
         pl.lit("external").alias("role"),
     )
     with pytest.raises(ValueError, match="overlap"):
-        freeze_split(pl.concat([catalogue, row]), tmp_path / "split")
+        freeze_split(pl.concat([catalogue, row]), tmp_path / "split", synthetic=True)
     row = row.with_columns(pl.lit("external-unique-hash").alias("image_hash"))
-    result = freeze_split(pl.concat([catalogue, row]), tmp_path / "external-safe")
+    result = freeze_split(pl.concat([catalogue, row]), tmp_path / "external-safe", synthetic=True)
     assert result["counts"]["external"]["images"] == 1
 
 

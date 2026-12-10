@@ -17,7 +17,7 @@ from dermascan.evaluation import (
     save_export,
 )
 from dermascan.ingestion import download, extract_zip, prepare, registry
-from dermascan.io import read_table, write_json
+from dermascan.io import read_table, sha256, write_json
 from dermascan.reporting import report
 from dermascan.robustness import variants
 from dermascan.schema import validate_metadata
@@ -28,6 +28,77 @@ data_app = typer.Typer(help="Licences, ingestion, audit et découpage", no_args_
 app.add_typer(data_app, name="data")
 console = Console()
 ExistingFile = Annotated[Path, typer.Argument(exists=True, dir_okay=False)]
+
+
+@data_app.command("verify-local")
+def verify_local_command(
+    catalogue: ExistingFile,
+    image_root: Path,
+    split: Path,
+    package: Path,
+    output: Path,
+    full: bool = False,
+    archive: Path | None = None,
+) -> None:
+    from dermascan.verification import verify_local
+
+    console.print_json(
+        data=verify_local(catalogue, image_root, split, package, output, full, archive)
+    )
+
+
+@app.command("smoke-train")
+def smoke_train_command(output: Path, tracking: Path = Path("mlruns")) -> None:
+    from dermascan.smoke_training import smoke_training
+
+    console.print_json(data=smoke_training(output, tracking))
+
+
+@data_app.command("prepare-freeze")
+def prepare_freeze_command(
+    candidate: Path, pairs: ExistingFile, decisions: ExistingFile, output: Path
+) -> None:
+    from dermascan.freeze_protocol import prepare_freeze
+
+    console.print_json(data=prepare_freeze(candidate, pairs, decisions, output))
+
+
+@data_app.command("freeze-test")
+def freeze_test_command(
+    protocol: ExistingFile,
+    approval_a: ExistingFile,
+    approval_b: ExistingFile,
+    p3_approval: ExistingFile,
+    output: Path,
+) -> None:
+    from dermascan.freeze_protocol import freeze_candidate
+
+    console.print_json(data=freeze_candidate(protocol, approval_a, approval_b, output, p3_approval))
+
+
+@app.command("evaluate-model")
+def evaluate_model_command(
+    split: Path,
+    package: Path,
+    calibration_predictions: ExistingFile,
+    test_predictions: ExistingFile,
+    config: ExistingFile,
+    output: Path,
+    mlflow_directory: Path | None = None,
+) -> None:
+    from dermascan.model_pipeline import evaluate_model
+
+    console.print_json(
+        data=evaluate_model(
+            split,
+            package,
+            calibration_predictions,
+            test_predictions,
+            config,
+            output,
+            mlflow_directory,
+        )
+    )
 
 
 @data_app.command("prioritize")
@@ -101,9 +172,10 @@ def prepare_command(
     image_root: Path,
     output: Path,
     mapping: Path | None = None,
+    authorization: Path | None = None,
 ) -> None:
     """Harmoniser les métadonnées sans inventer de mapping médical."""
-    frame = prepare(dataset, metadata, image_root, mapping)
+    frame = prepare(dataset, metadata, image_root, mapping, authorization)
     output.parent.mkdir(parents=True, exist_ok=True)
     frame.write_parquet(output)
     console.print(f"{len(frame)} annotations préparées; l’audit des images reste nécessaire.")
@@ -251,7 +323,7 @@ def import_local_command(
 @data_app.command("verify-split")
 def verify_command(directory: Path) -> None:
     verify_split(directory)
-    console.print("Empreintes du découpage figé vérifiées.")
+    console.print("Empreintes, distributions et groupes vérifiés; statut du découpage inchangé.")
 
 
 @data_app.command("review-candidates")
@@ -269,6 +341,10 @@ def fit_command(
     if (validation.parent / "split_manifest.json").exists():
         verify_split(validation.parent, require_frozen=True)
     settings = EvaluationConfig.model_validate_json(config.read_text(encoding="utf-8"))
+    if not settings.synthetic:
+        raise typer.BadParameter(
+            "Use evaluate-model for real predictions; it binds the approved calibration reserve and frozen test"
+        )
     artifact = fit_artifact(read_table(validation), read_table(predictions), settings)
     if output.exists():
         if read_artifact(output) != artifact:
@@ -287,6 +363,8 @@ def evaluate_command(
     mlflow_directory: Path | None = None,
 ) -> None:
     """Évaluer toutes les observations puis les acceptées au seuil fixé."""
+    if not read_artifact(artifact)["config"]["synthetic"]:
+        raise typer.BadParameter("Use evaluate-model for official real predictions")
     if (reference.parent / "split_manifest.json").exists():
         verify_split(reference.parent, require_frozen=True)
     result = evaluate(read_table(reference), read_table(predictions), read_artifact(artifact))
@@ -306,8 +384,40 @@ def compare_command(
     right: ExistingFile,
     config: ExistingFile,
     output: Path,
+    release: Path | None = None,
+    package: Path | None = None,
+    left_model: str | None = None,
+    right_model: str | None = None,
 ) -> None:
     settings = EvaluationConfig.model_validate_json(config.read_text(encoding="utf-8"))
+    if not settings.synthetic:
+        if release is None or package is None or not left_model or not right_model:
+            raise typer.BadParameter(
+                "Official compare requires --release, --package, --left-model and --right-model"
+            )
+        from dermascan.data_package import verify_package_source
+        from dermascan.prediction_provenance import verify_prediction_provenance
+
+        source = verify_split(release, require_frozen=True)
+        handoff = verify_package_source(package, release)
+        if reference.resolve() != (release / "test.parquet").resolve() or handoff[
+            "source_split_manifest_sha256"
+        ] != sha256(release / "split_manifest.json"):
+            raise typer.BadParameter(
+                "Comparison reference must be the registered frozen test, not a moved copy"
+            )
+        approved = source["approved_mapping"]
+        if (
+            settings.classes != approved["classes"]
+            or settings.endpoint != approved["endpoint"]
+            or settings.dataset_version != source["approved_dataset_version"]
+            or set(settings.positive_labels) != set(approved["positive_labels"])
+        ):
+            raise typer.BadParameter("Comparison endpoint or data version is not approved")
+        for path, version in [(left, left_model), (right, right_model)]:
+            verify_prediction_provenance(
+                path, package, "test_inputs", version, settings.dataset_version, settings.classes
+            )
     result = compare(
         read_table(reference),
         read_table(left),
@@ -317,6 +427,13 @@ def compare_command(
         settings.bootstrap_repeats,
         settings.seed,
     )
+    result["synthetic"] = settings.synthetic
+    result["scope"] = (
+        "explicit_synthetic_comparison_not_clinical"
+        if settings.synthetic
+        else "approved_frozen_reference_comparison"
+    )
+    result["reference_sha256"] = sha256(reference)
     write_json(output, result)
     console.print("Comparaison appariée :", output)
 

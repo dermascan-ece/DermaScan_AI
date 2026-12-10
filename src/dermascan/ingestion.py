@@ -147,7 +147,11 @@ def extract_zip(archive: Path, destination: Path, max_bytes: int = 10_000_000_00
 
 
 def prepare(
-    dataset: str, metadata: Path, image_root: Path, mapping: Path | None = None
+    dataset: str,
+    metadata: Path,
+    image_root: Path,
+    mapping: Path | None = None,
+    authorization: Path | None = None,
 ) -> pl.DataFrame:
     """Keep every source field; risk mappings require an explicitly reviewed file."""
     aliases = {
@@ -159,6 +163,22 @@ def prepare(
     }
     if dataset not in aliases:
         raise ValueError(f"Unsupported adapter: {dataset}")
+    ddi_authorized = False
+    if dataset == "ddi" and authorization:
+        consent = json.loads(authorization.read_text(encoding="utf-8"))
+        if (
+            consent.get("dataset") != "ddi"
+            or consent.get("metadata_sha256") != sha256(metadata)
+            or consent.get("agreement_accepted_by_user") is not True
+            or not consent.get("individual_name", "").strip()
+            or not consent.get("agreement_reference", "").strip()
+        ):
+            raise ValueError(
+                "DDI needs a named individual authorization attestation bound to these metadata"
+            )
+        if datetime.fromisoformat(consent.get("accepted_at", "")).tzinfo is None:
+            raise ValueError("Authorization date requires a timezone")
+        ddi_authorized = True
     if metadata.suffix.lower() in {".parquet", ".json"}:
         from dermascan.io import read_table
 
@@ -211,7 +231,7 @@ def prepare(
                     "ddi": "Stanford Research Use Agreement",
                 }.get(dataset),
                 "usage_status": "reviewed"
-                if dataset in {"ham10000", "pad_ufes_20", "ddi"}
+                if dataset in {"ham10000", "pad_ufes_20"} or ddi_authorized
                 else "quarantine",
                 "age": float(source["age"]) if source.get("age") is not None else None,
                 "sex": source.get("sex") or source.get("gender"),
@@ -221,11 +241,15 @@ def prepare(
                 "standardized_label": rule.get("standardized_label"),
                 "risk_label": rule.get("risk_label"),
                 "mapping_endpoint": rules.get("endpoint"),
-                "patient_id": source.get("patient_id"),
-                "lesion_id": source.get("lesion_id"),
+                "patient_id": str(source["patient_id"])
+                if source.get("patient_id") is not None
+                else None,
+                "lesion_id": str(source["lesion_id"])
+                if source.get("lesion_id") is not None
+                else None,
                 "image_type": image_type,
                 "role": role,
-                "skin_tone": tone,
+                "skin_tone": str(tone) if tone is not None else None,
                 "skin_tone_source": f"{dataset}:provided_annotation" if tone else None,
             }
         )

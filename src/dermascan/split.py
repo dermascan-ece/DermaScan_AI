@@ -3,6 +3,7 @@
 import json
 import shutil
 import tempfile
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,16 @@ def verify_split(output: Path, require_frozen: bool = False) -> dict[str, Any]:
         if sha256(safe_path(output, name)) != digest:
             raise ValueError(f"Frozen split modified: {name}")
     frames = [pl.read_parquet(output / name) for name in sorted(expected)]
+    for name, frame in zip(sorted(expected), frames, strict=True):
+        part = name.removesuffix(".parquet")
+        counts = manifest["counts"][part]
+        if (
+            (len(frame) and set(frame["split"]) != {part})
+            or counts["images"] != len(frame)
+            or counts["groups"] != frame["group_id"].n_unique()
+            or counts["classes"] != dict(Counter(frame["original_label"]))
+        ):
+            raise ValueError("Split distributions or partition tags differ from the manifest")
     combined = pl.concat(frames, how="vertical")
     if combined["image_id"].n_unique() != len(combined):
         raise ValueError("Image ID overlap between split files")
@@ -36,6 +47,12 @@ def verify_split(output: Path, require_frozen: bool = False) -> dict[str, Any]:
         raise ValueError(
             "Candidate split is not approved by the team; final evaluation is forbidden"
         )
+    if manifest.get("synthetic") is True and set(combined["image_type"]) != {"synthetic"}:
+        raise ValueError("Synthetic mode cannot cover non-synthetic image types")
+    if manifest.get("frozen") and manifest.get("synthetic") is not True:
+        from dermascan.freeze_protocol import verify_freeze_seal
+
+        verify_freeze_seal(output, manifest)
     return manifest
 
 
@@ -70,6 +87,8 @@ def freeze_split(
     validation_fraction: float = 0.15,
     test_fraction: float = 0.15,
     candidate: bool = False,
+    *,
+    synthetic: bool = False,
 ) -> dict[str, Any]:
     if not (
         0 < validation_fraction < 1
@@ -78,6 +97,10 @@ def freeze_split(
     ):
         raise ValueError("Validation and test fractions must be positive and sum to less than one")
     frame = validate_metadata(frame).sort("image_id")
+    if synthetic and set(frame["image_type"]) != {"synthetic"}:
+        raise ValueError("Explicit synthetic mode requires synthetic image types")
+    if not candidate and not synthetic:
+        raise ValueError("Real data require a candidate then the explicit freeze-test protocol")
     rows = frame.to_dicts()
     for row in rows:
         if row.get("usage_status") == "quarantine":
@@ -157,6 +180,7 @@ def freeze_split(
                     f"{name}: at least one class is absent; review rare groups before training"
                 )
         manifest = {
+            "synthetic": synthetic,
             "schema_version": "1.0",
             "request": request,
             "files": files,
@@ -190,6 +214,11 @@ def freeze_split(
 
 def approve_split(output: Path, review_file: Path) -> dict[str, Any]:
     manifest = verify_split(output)
+    frame = pl.read_parquet(output / "train.parquet")
+    if manifest.get("synthetic") is not True or set(frame["image_type"]) != {"synthetic"}:
+        raise ValueError(
+            "Real data require freeze-test with a hash-bound protocol and two approvals"
+        )
     review = json.loads(review_file.read_text(encoding="utf-8"))
     reviewers = review.get("reviewers", [])
     criteria = [
@@ -198,7 +227,7 @@ def approve_split(output: Path, review_file: Path) -> dict[str, Any]:
         "licenses_reviewed",
         "external_independence_reviewed",
     ]
-    if len(set(reviewers)) < 2 or not all(
+    if len({str(name).strip().casefold() for name in reviewers}) < 2 or not all(
         isinstance(name, str) and name.strip() for name in reviewers
     ):
         raise ValueError("Two distinct named team reviewers are required")

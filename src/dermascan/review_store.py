@@ -3,6 +3,7 @@
 import json
 import sqlite3
 from collections import Counter
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -24,7 +25,7 @@ class ReviewStore:
     def __init__(self, path: Path, protocol: str):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path, self.protocol = path, protocol
-        with sqlite3.connect(path) as connection:
+        with closing(sqlite3.connect(path)) as connection:
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS reviews (sequence INTEGER PRIMARY KEY, pair_id TEXT, reviewer TEXT, protocol TEXT, payload TEXT)"
             )
@@ -65,15 +66,16 @@ class ReviewStore:
             "protocol_version": self.protocol,
             "provenance": "declared_human_review_not_cryptographically_authenticated",
         }
-        with sqlite3.connect(self.path) as connection:
+        with closing(sqlite3.connect(self.path)) as connection:
             connection.execute(
                 "INSERT INTO reviews (pair_id, reviewer, protocol, payload) VALUES (?,?,?,?)",
                 (pair_id, reviewer.strip().casefold(), self.protocol, json.dumps(record)),
             )
+            connection.commit()
         return record
 
     def records(self) -> list[dict[str, Any]]:
-        with sqlite3.connect(self.path) as connection:
+        with closing(sqlite3.connect(self.path)) as connection:
             return [
                 json.loads(row[0])
                 for row in connection.execute(
@@ -218,6 +220,48 @@ def human_agreement_report(
             "Agreement is not a diagnostic gold standard. A stratified sample needs inclusion-weighted estimates.",
             "No thresholds are fitted or clinical error rates claimed without adequate independent human reference labels.",
         ],
+    }
+    write_json(output, result)
+    return result
+
+
+def merge_review_exports(
+    exports: list[Path], aliases: dict[str, str], output: Path
+) -> dict[str, Any]:
+    """Canonicalize IDs and preserve original protocol provenance; never invent votes."""
+    from dermascan.io import sha256
+
+    sources = [{"sha256": sha256(path), "name": path.name} for path in exports]
+    protocol = "consolidated-v05:" + fingerprint({"sources": sources, "aliases": aliases})
+    records = []
+    for path in exports:
+        export = json.loads(path.read_text(encoding="utf-8"))
+        for row in export["records"]:
+            if row["protocol_version"] != export["protocol_version"]:
+                raise ValueError("Review source mixes protocols")
+            a, b = aliases.get(row["left"], row["left"]), aliases.get(row["right"], row["right"])
+            if a == b:
+                if row["decision"] == "independent":
+                    raise ValueError("Independent vote contradicts an exact SHA alias")
+                continue
+            records.append(
+                {
+                    **row,
+                    "left": a,
+                    "right": b,
+                    "pair_id": fingerprint(sorted([a, b])),
+                    "source_protocol_version": row["protocol_version"],
+                    "source_export_sha256": sha256(path),
+                    "protocol_version": protocol,
+                }
+            )
+    records.sort(key=lambda r: datetime.fromisoformat(r["date"]).timestamp())
+    result = {
+        "protocol_version": protocol,
+        "sources": sources,
+        "records": records,
+        "human_decisions_created": 0,
+        "canonicalization_only": True,
     }
     write_json(output, result)
     return result

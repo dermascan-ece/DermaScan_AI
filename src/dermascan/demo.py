@@ -40,7 +40,7 @@ def demo(output: Path) -> None:
         )
     catalogue = audit(pl.DataFrame(rows), images, output / "audit", synthetic=True)
     catalogue.write_parquet(output / "metadata.parquet")
-    freeze_split(catalogue, output / "splits")
+    freeze_split(catalogue, output / "splits", synthetic=True)
     config = EvaluationConfig(
         model_version="SYNTHETIC-DEMO",
         dataset_version="synthetic-v1",

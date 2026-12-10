@@ -2,12 +2,13 @@
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import polars as pl
 from PIL import Image, ImageOps
 
-from dermascan.io import safe_path, sha256, write_json
+from dermascan.io import fingerprint, safe_path, sha256, write_json
 
 
 def export_predictions(
@@ -17,6 +18,11 @@ def export_predictions(
     classes: list[str],
     output: Path,
     batch_size: int = 32,
+    *,
+    package: Path | None = None,
+    partition: str | None = None,
+    model_info: dict[str, Any] | None = None,
+    weights: Path | None = None,
 ) -> pl.DataFrame:
     """P3 supplies preprocessing/inference and an explicit probability class order.
 
@@ -29,11 +35,31 @@ def export_predictions(
         raise ValueError("Reference image IDs must be unique and non-null")
     if output.exists():
         raise ValueError("Version prediction exports instead of overwriting")
+    binding = {
+        "official_ready": False,
+        "scope": "technical callback only; not eligible for official evaluation",
+    }
+    if any(value is not None for value in [package, partition, model_info, weights]):
+        if package is None or partition is None or model_info is None or weights is None:
+            raise ValueError("Official export requires package, partition, model_info and weights")
+        from dermascan.prediction_provenance import export_binding
+
+        binding = export_binding(package, partition, classes, model_info, weights)
+        expected = pl.read_parquet(package / f"{partition}.parquet")
+        if set(reference.columns) != set(expected.columns) or fingerprint(
+            reference.sort("image_id").to_dicts()
+        ) != fingerprint(expected.sort("image_id").to_dicts()):
+            raise ValueError("Export reference differs from the registered approved package file")
     probabilities = []
     for batch in reference.iter_slices(batch_size):
         images = []
         for row in batch.to_dicts():
-            with Image.open(safe_path(image_root, row["image_path"])) as source:
+            path = safe_path(image_root, row["image_path"])
+            if not row.get("image_hash") or sha256(path) != row["image_hash"]:
+                raise ValueError(
+                    "Image SHA-256 differs from the registered reference before inference"
+                )
+            with Image.open(path) as source:
                 detached = ImageOps.exif_transpose(source).convert("RGB").copy()
                 detached.getexif().clear()
                 detached.info.clear()
@@ -68,6 +94,7 @@ def export_predictions(
             "prediction_sha256": sha256(output),
             "preprocessing": "Explicitly supplied by P3 callback; no automatic medical mapping",
             "model_provenance_required": True,
+            **binding,
         },
     )
     return result

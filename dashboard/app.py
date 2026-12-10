@@ -167,6 +167,21 @@ elif page in ["Dataset Explorer", "Data Quality"]:
     if not audit:
         st.info("Données indisponibles — produire un audit puis sélectionner son rapport.")
     elif page == "Data Quality":
+        graph_path = Path("reports/v0.5.0/graph/graph_plotly.json")
+        if mode == "Résultats réels" and graph_path.is_file():
+            with st.expander("Comprendre la composante de 2 297 images"):
+                import plotly.io as pio
+
+                if st.checkbox("Charger la visualisation interactive du graphe"):
+                    st.plotly_chart(
+                        pio.from_json(graph_path.read_text(encoding="utf-8")), width="stretch"
+                    )
+                st.caption(
+                    "Chaque sommet représente un groupe d’identité documentée. Les liens sont des hypothèses visuelles; zoomer et survoler pour explorer. Aucun lien supprimé."
+                )
+                graph_summary = Path("reports/v0.5.0/graph/graph_summary.json")
+                if graph_summary.is_file():
+                    st.json(read_json(graph_summary)["largest_component"])
         cols = st.columns(3)
         cols[0].metric("Fichiers lisibles", audit["readable_images"])
         cols[1].metric("Candidats de similarité", audit["near_duplicate_candidates"])
@@ -175,11 +190,33 @@ elif page in ["Dataset Explorer", "Data Quality"]:
         if mode == "Résultats réels" and st.checkbox("Ouvrir la revue persistante et croisée P2"):
             from dermascan.dashboard_review import review_panel
 
+            population = st.selectbox(
+                "Population de revue",
+                [
+                    "52 groupes historiques",
+                    "Ponts structurels du graphe",
+                    "Inter-datasets (3 883 candidats)",
+                ],
+            )
+            graph_mode = population == "Ponts structurels du graphe"
+            cross_mode = population.startswith("Inter-datasets")
             review_panel(
-                Path("reports/v0.4.0/review/queue.json"),
-                Path("data/unified/v0.3.0/ham_conservative.parquet"),
-                Path("data/raw/ham10000"),
-                Path("data/reviews/v0.4.0.sqlite3"),
+                Path("reports/v0.5.0/cross_dataset_review/queue.json")
+                if cross_mode
+                else Path("reports/v0.5.0/graph/review/queue.json")
+                if graph_mode
+                else Path("reports/v0.4.0/review/queue.json"),
+                Path("data/unified/v0.4.0/unified_catalogue.parquet")
+                if cross_mode
+                else Path("data/unified/v0.5.0/ham_unique.parquet")
+                if graph_mode
+                else Path("data/unified/v0.3.0/ham_conservative.parquet"),
+                Path(".") if cross_mode else Path("data/raw/ham10000"),
+                Path("data/reviews/cross-v0.5.0.sqlite3")
+                if cross_mode
+                else Path("data/reviews/graph-v0.5.0.sqlite3")
+                if graph_mode
+                else Path("data/reviews/v0.4.0.sqlite3"),
             )
         mask_summary = Path("reports/v0.4.0/masks/mask_audit_summary.json")
         if mode == "Résultats réels" and mask_summary.is_file():
@@ -302,6 +339,10 @@ elif page in ["Dataset Explorer", "Data Quality"]:
                 else:
                     st.info("Visualisation bloquée : provenance ou autorisation à vérifier.")
 elif page == "Data Split":
+    closure_path = Path("data/splits/v0.5.0/split_comparison.json")
+    if mode == "Résultats réels" and closure_path.is_file():
+        with st.expander("Étude A / B / C et décision requise"):
+            st.json(read_json(closure_path))
     comparison_path = Path("data/splits/v0.4.0/split_comparison.json")
     if mode == "Résultats réels" and comparison_path.is_file():
         comparison = read_json(comparison_path)
@@ -383,6 +424,8 @@ elif page == "Model Leaderboard":
         "Comparer uniquement les lignes avec les mêmes références, endpoint et protocole. Temps d’inférence indisponible tant que P3 ne le fournit pas."
     )
     st.dataframe(records, width="stretch")
+    if not records:
+        st.info("Non évalué — aucun résultat de modèle dans cet espace.")
 elif page == "Experiment Tracking":
     directory = Path(st.text_input("Stockage MLflow local", "mlruns"))
     from dermascan.tracking import local_runs
@@ -396,12 +439,16 @@ elif page == "Experiment Tracking":
 elif page == "Reports" and not result:
     st.info("Non évalué — rapports de données disponibles; aucun score officiel de modèle.")
     for label, filename in [
+        ("Clôture P2 0.5", "docs/p2/PROGRESS.md"),
+        ("Analyse du graphe", "reports/v0.5.0/graph/graph_summary.json"),
         ("Résumé des données", "reports/real/unified-v0.4.0/data_summary.json"),
         ("Priorisation des similarités", "reports/v0.4.0/review/queue_summary.json"),
         ("Audit des masques", "reports/v0.4.0/masks/mask_audit_summary.json"),
         ("Performance du pipeline", "reports/v0.4.0/similarity_benchmark.json"),
         ("Avancement P2", "docs/p2/PROGRESS.md"),
-        ("Rapport scientifique", "docs/p2/REPORT_V04.md"),
+        ("Rapport scientifique", "docs/p2/REPORT_V05.md"),
+        ("Corrections de l’audit", "AUDIT_CORRECTIONS.md"),
+        ("Procédure de gel", "docs/p2/FREEZE_PROTOCOL.md"),
     ]:
         target = Path(filename)
         if target.is_file():

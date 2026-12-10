@@ -8,6 +8,77 @@ from typing import cast
 import polars as pl
 
 
+def closure_figures(reports: Path, comparison: Path, output: Path) -> list[str]:
+    output.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("MPLCONFIGDIR", str((output / ".matplotlib-cache").resolve()))
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    graph = json.loads((reports / "graph/graph_summary.json").read_text(encoding="utf-8"))[
+        "largest_component"
+    ]
+    degree = graph["degree_distribution"]
+    figure, axes = plt.subplots(1, 2, figsize=(11, 4))
+    axes[0].bar([int(x) for x in degree], list(degree.values()), color="#236c8e")
+    axes[0].set(
+        yscale="log",
+        xlabel="Degré (étoiles d’identité incluses)",
+        ylabel="Photographies (log)",
+        title=f"Composante provisoire : {graph['nodes']} photos",
+    )
+    axes[1].bar(
+        ["Graphe conservé", "Sans tous les ponts\n(hypothèse seulement)"],
+        [
+            graph["nodes"],
+            graph["largest_component_images_if_all_visual_bridge_bundles_were_removed"],
+        ],
+        color=["#236c8e", "#a96a2b"],
+    )
+    axes[1].set(ylabel="Photos dans la plus grande composante", title="Un noyau dense persiste")
+    figure.tight_layout()
+    names = []
+    for extension in ["png", "svg", "pdf"]:
+        path = output / f"graph_chaining.{extension}"
+        figure.savefig(path, bbox_inches="tight")
+        names.append(path.name)
+    plt.close(figure)
+    studies = json.loads(comparison.read_text(encoding="utf-8"))["studies"]
+    figure, ax = plt.subplots(figsize=(7, 4))
+    keys = ["A_conservative_existing", "C_exclude_unresolved_from_evaluation"]
+    bottom = [0, 0]
+    for part, color in zip(
+        ["train", "validation", "test"], ["#236c8e", "#c5852e", "#6268a4"], strict=True
+    ):
+        values = [studies[k]["counts"][part]["images"] for k in keys]
+        ax.bar(
+            [
+                "A : population conservée",
+                f"C : {studies[keys[1]]['excluded_images']} cas exclus de l’évaluation",
+            ],
+            values,
+            bottom=bottom,
+            label=part,
+            color=color,
+        )
+        bottom = [a + b for a, b in zip(bottom, values, strict=True)]
+    ax.set(
+        title="B non généré : aucune revue humaine réelle"
+        if not studies["B_after_actual_review"]["generated"]
+        else "B disponible dans le rapport comparatif",
+        ylabel="Photographies candidates",
+    )
+    ax.legend()
+    figure.tight_layout()
+    for extension in ["png", "svg", "pdf"]:
+        path = output / f"split_closure.{extension}"
+        figure.savefig(path, bbox_inches="tight")
+        names.append(path.name)
+    plt.close(figure)
+    return names
+
+
 def figures(reports: Path, splits: Path, output: Path) -> list[str]:
     output.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("MPLCONFIGDIR", str((output / ".matplotlib-cache").resolve()))

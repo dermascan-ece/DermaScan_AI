@@ -93,7 +93,7 @@ uv run dermascan demo
 uv run streamlit run dashboard/app.py
 ```
 
-Le moteur P2 **0.4.0** vérifie 3 sources, 13 592 photographies lisibles et 13 571 fichiers uniques globalement par SHA-256. Les 10 015 masques ont désormais une provenance et des droits de recherche vérifiés. Les 7 030 similarités sont priorisées et accessibles en revue croisée persistante; aucun avis humain n'est inventé. Le candidat HAM unique (7 673 / 1 161 / 1 179) et le paquet P3 avec test sans labels attendent l'approbation du protocole. PAD reste en quarantaine; aucun modèle officiel évalué. Voir [le rapport](docs/p2/REPORT_V04.md), [le suivi](docs/p2/PROGRESS.md), [les licences](docs/p2/DATA_LICENSES.md) et [le guide P3](docs/p2/INTEGRATION_P3_V04.md).
+Le moteur P2 **0.5.0** stabilise les données et corrige l'audit indépendant : 3 sources, 13 592 photographies, 13 571 SHA uniques, graphe/revue, paquet P3 aveugle et contrôle de provenance. Le gel exige deux P2 et P3; les modèles officiels restent non évalués. Aucun push/PR/merge. Voir [le suivi](docs/p2/PROGRESS.md), [les corrections](AUDIT_CORRECTIONS.md), [le démarrage](docs/p2/QUICKSTART_V05.md) et [le guide P3](docs/p2/INTEGRATION_P3_V05.md).
 
 Projet en cours (cadrage). Version du cahier des charges : 0.1.
 

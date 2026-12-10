@@ -362,8 +362,8 @@ def identity_groups(frame: pl.DataFrame) -> list[str]:
                 else (field, row["dataset"], str(value))
             )
             if field == "lesion_id" and row["dataset"] == "pad_ufes_20":
-                # PAD reuses lesion numbers across patients. Preserve raw IDs,
-                # but never infer a shared lesion from the number alone.
+                # The unverified PAD mirror repeats lesion numbers across patients.
+                # Scope these provisional relations without asserting publisher semantics.
                 if not row.get("patient_id"):
                     continue
                 key = (field, row["dataset"], str(row["patient_id"]), str(value))

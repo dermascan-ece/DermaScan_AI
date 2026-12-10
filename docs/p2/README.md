@@ -1,36 +1,24 @@
-# P2 Données et évaluation — DermaScanAI 0.4.0
+# P2 Données et évaluation — DermaScanAI 0.5.0
 
-Commencer par [l'avancement vérifié](PROGRESS.md), le [rapport scientifique](REPORT_V04.md) et la [matrice des exigences](REQUIREMENTS_TRACEABILITY.md). La version est un socle de recherche avec données auditées et candidat non approuvé. Aucun score officiel de modèle.
-
-## Prise en main locale
-
-Depuis la racine du dépôt, `scripts/setup.ps1` sous Windows ou `sh scripts/setup.sh` sous Linux installe le lock uv et les options acquisition, analytics, dashboard, tracking et reports. Les données médicales ne sont pas dans le ZIP du code. Les copies locales existantes et leurs journaux sont conservés.
+Commencer par [le démarrage Windows](QUICKSTART_V05.md), [l'avancement vérifié](PROGRESS.md), [le rapport](REPORT_V05.md) et [les corrections d'audit](../../AUDIT_CORRECTIONS.md). Le code prépare les revues et l'intégration; le test médical reste non gelé et les modèles officiels non évalués.
 
 ```powershell
-uv sync --frozen --group dev --extra acquisition --extra analytics --extra dashboard --extra tracking --extra reports
-uv run python scripts/finalize-v04.py
-uv run streamlit run dashboard/app.py --server.address 127.0.0.1
+.\scripts\setup.ps1
+.\scripts\launch-dashboard.ps1
+.\scripts\verify-data.ps1
+.\scripts\run-tests.ps1
+.\scripts\generate-reports.ps1
 ```
 
-`finalize-v04.py` exige les artefacts vérifiés 0.3 et la preuve de provenance des masques. Il régénère catalogue, classement, revue, audits, candidats, paquet et figures sans supprimer les originaux, télécharger des photos ou approuver le test. Un paquet existant est vérifié puis réutilisé seulement si son manifeste source correspond. Les audits photo 0.3 inchangés sont réutilisés explicitement; les empreintes des photos ont été recalculées séparément. Le script ne prétend pas refaire une curation médicale.
+Les données sont privées et absentes du ZIP du code. Pour le détail des prérequis, de la restauration et des limites, lire QUICKSTART_V05.md. Les tests sans corpus restent synthétiques; les tests réels indiquent leurs prérequis absents, sans téléchargement automatique.
 
-```powershell
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy
-uv run pytest tests/p2 tests/real --cov=dermascan
-```
+- [P2-A](REVIEW_P2_A.md) et [P2-B](REVIEW_P2_B.md) : examiner, reprendre et résoudre les désaccords.
+- [Graphe](GRAPH_V05.md) : comprendre les 2 297 photos et prioriser les ponts sans supprimer de lien.
+- [Gel](FREEZE_PROTOCOL.md) : trois approbations réelles, hashes, mapping et nouvelles versions.
+- [P3](INTEGRATION_P3_V05.md) : paquet aveugle, exports vérifiés et évaluation en une commande.
+- [Provenance](PROVENANCE_V05.md), [métriques](EVALUATION_PROTOCOL.md), [équité](FAIRNESS_PROTOCOL.md), [masques](MASKS_V04.md), [sécurité](SECURITY_REVIEW.md).
+- [Synthèse équipe](TEAM_SUMMARY_V05.md), [architecture](ARCHITECTURE.md), [intégration Git](INTEGRATION_GIT.md), [matrice](REQUIREMENTS_TRACEABILITY.md).
 
-Les tests `real_data` sont optionnels et sautés si les artefacts locaux sont absents. Aucune photo réelle n'est acquise par les tests ou la CI. Le test du paquet PyTorch est documenté séparément, sans torch dans le core.
+Le dashboard reste à douze vues et sépare données réelles et démonstration synthétique. Revue historique, ponts et inter-datasets sont dans Data Quality. Le graphe détaillé est chargé à la demande. Les profils sont déclaratifs; aucune revue ou signature n'est fabriquée.
 
-## Parcours de lecture
-
-- [Architecture et pipeline](ARCHITECTURE.md), [priorisation et guide des deux P2](SIMILARITY_REVIEW.md).
-- [Masques et extension facultative](MASKS_V04.md), [provenance PAD/ISIC](PAD_ISIC_V04.md), [licences](DATA_LICENSES.md).
-- [Paquet P3](INTEGRATION_P3_V04.md), [contrats](CONTRACTS.md), [protocole d'évaluation](EVALUATION_PROTOCOL.md), [équité](FAIRNESS_PROTOCOL.md).
-- [Étude des modèles](MODEL_BENCHMARK_V04.md), [datasets complémentaires](DATASET_COMPARISON.md), [DDI](DDI_IMPORT.md).
-- [Sécurité](SECURITY_REVIEW.md), [technologies](TECHNOLOGIES_V04.md), [reproductibilité](REPRODUCIBILITY.md).
-
-Le dashboard garde douze vues, données réelles et démonstration synthétique séparées. La revue persistante est dans Data Quality, les trois stratégies dans Data Split, les agrégats et figures téléchargeables dans Reports. Les pages modèles restent « Non évalué » sans prédictions officielles. L'interface est locale; aucune exposition publique des photographies.
-
-Les bilans 0.3 archivés décrivent l'état historique, notamment l'ancienne quarantaine de licence des masques, désormais levée pour la recherche documentée. Le découpage demeure candidat, PAD en quarantaine, DDI absent et métriques officielles indisponibles.
+Les rapports historiques 0.3/0.4 restent archivés. Les noms de certains artefacts source 0.4 sont conservés pour ne pas modifier leur identité; le paquet courant est P3-v0.5.0-final, schéma p3-1.1. La documentation actuelle prévaut sur les procédures historiques de fit/gel sans ces contrôles.

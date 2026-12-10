@@ -204,12 +204,12 @@ def test_augmentation_is_grouped_with_original(catalogue):
 def test_quarantine_and_blank_id_prevent_splitting(catalogue, tmp_path):
     quarantined = catalogue.with_columns(pl.lit("quarantine").alias("usage_status"))
     with pytest.raises(ValueError, match="Quarantined"):
-        freeze_split(quarantined, tmp_path / "split")
+        freeze_split(quarantined, tmp_path / "split", synthetic=True)
     empty_ids = catalogue.with_columns(
         pl.lit("  ").alias("patient_id"), pl.lit("").alias("lesion_id")
     )
     with pytest.raises(ValueError, match="patient_id"):
-        freeze_split(empty_ids, tmp_path / "split")
+        freeze_split(empty_ids, tmp_path / "split", synthetic=True)
     assert validate_metadata(catalogue.drop("usage_status"))["usage_status"].unique().to_list() == [
         "quarantine"
     ]
@@ -217,7 +217,7 @@ def test_quarantine_and_blank_id_prevent_splitting(catalogue, tmp_path):
 
 def test_candidate_requires_two_named_reviewers(catalogue, tmp_path):
     directory = tmp_path / "candidate"
-    freeze_split(catalogue, directory, candidate=True)
+    freeze_split(catalogue, directory, candidate=True, synthetic=True)
     with pytest.raises(ValueError, match="not approved"):
         verify_split(directory, require_frozen=True)
     review = tmp_path / "review.json"
@@ -243,7 +243,7 @@ def test_candidate_requires_two_named_reviewers(catalogue, tmp_path):
 
 def test_manifest_cannot_reference_outside_files(catalogue, tmp_path):
     directory = tmp_path / "split"
-    freeze_split(catalogue, directory)
+    freeze_split(catalogue, directory, synthetic=True)
     path = directory / "split_manifest.json"
     manifest = json.loads(path.read_text())
     manifest["files"] = {"../outside": "0" * 64}

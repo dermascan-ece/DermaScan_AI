@@ -223,7 +223,9 @@ def test_review_html_contains_real_thumbnails_but_no_approved_decisions(catalogu
 
 
 def test_batched_p3_export_aligns_ids_and_rejects_invalid_probabilities(catalogue, image, tmp_path):
-    frame = catalogue.head(5).with_columns(pl.lit(image.name).alias("image_path"))
+    frame = catalogue.head(5).with_columns(
+        pl.lit(image.name).alias("image_path"), pl.lit(sha256(image)).alias("image_hash")
+    )
     batch_sizes = []
 
     def predictor(images):

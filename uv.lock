@@ -798,11 +798,12 @@ wheels = [
 
 [[package]]
 name = "dermascan-p2"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
     { name = "imagehash" },
+    { name = "networkx" },
     { name = "numpy" },
     { name = "opencv-python-headless" },
     { name = "pandera", extra = ["polars"] },
@@ -859,6 +860,7 @@ requires-dist = [
     { name = "imagehash", specifier = ">=4.3,<5" },
     { name = "matplotlib", marker = "extra == 'reports'", specifier = ">=3.9,<4" },
     { name = "mlflow-skinny", marker = "extra == 'tracking'", specifier = ">=3,<4" },
+    { name = "networkx", specifier = ">=3.4,<4" },
     { name = "numpy", specifier = ">=2.2,<3" },
     { name = "opencv-python-headless", specifier = ">=4.11,<5" },
     { name = "openpyxl", marker = "extra == 'acquisition'", specifier = ">=3.1,<4" },

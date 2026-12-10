@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import polars as pl
@@ -47,6 +47,7 @@ class EvaluationConfig(BaseModel):
     min_subgroup_size: int = Field(default=20, ge=2)
     min_subgroup_groups: int = Field(default=5, ge=2)
     synthetic: bool = False
+    external_identity_policy: Literal["require_ids", "image_descriptive"] = "require_ids"
     pretraining_overlap: str = "Unknown; document with P3 before scientific interpretation"
 
     @model_validator(mode="after")
@@ -128,6 +129,11 @@ def _identity_keys(frame: pl.DataFrame) -> set[tuple[str, ...]]:
                 namespace = (
                     str(row["dataset"]) if field in {"patient_id", "lesion_id"} else "global"
                 )
+                if field == "lesion_id" and row["dataset"] == "pad_ufes_20":
+                    if not row.get("patient_id"):
+                        continue
+                    keys.add((field, namespace, str(row["patient_id"]), str(row[field])))
+                    continue
                 keys.add((field, namespace, str(row[field])))
     return keys
 
@@ -210,7 +216,13 @@ def evaluate(
         raise ValueError("Final evaluation requires test or external reference observations")
     if _identity_keys(truth) & {tuple(key) for key in artifact["validation_identity_keys"]}:
         raise ValueError("Known identity overlap between validation and evaluation")
-    if not all(row.get("patient_id") or row.get("lesion_id") for row in truth.to_dicts()):
+    has_ids = all(row.get("patient_id") or row.get("lesion_id") for row in truth.to_dicts())
+    descriptive = (
+        not has_ids
+        and set(truth["split"]) == {"external"}
+        and config.external_identity_policy == "image_descriptive"
+    )
+    if not has_ids and not descriptive:
         raise ValueError(
             "Patient or lesion identities required for independent grouped uncertainty estimates"
         )
@@ -226,9 +238,15 @@ def evaluate(
     scores = probabilities[:, positive].sum(axis=1)
     threshold = artifact["specificity_operating_point"]["threshold"]
     groups = np.array(identity_groups(truth))
+
+    def intervals(*args, **kwargs):
+        if descriptive:
+            return {"status": "not_estimable_without_reliable_patient_lesion_ids"}
+        return group_bootstrap(*args, **kwargs)
+
     accepted = probabilities.max(axis=1) >= artifact["rejection"]["cutoff"]
     metrics = binary_metrics(binary_y, scores, threshold)
-    ci = group_bootstrap(
+    ci = intervals(
         groups,
         lambda i: binary_metrics(binary_y[i], scores[i], threshold),
         config.bootstrap_repeats,
@@ -247,7 +265,7 @@ def evaluate(
             "ece": calibration_metrics(y[indices], probabilities[indices])["ece"],
         }
 
-    uncertainty_ci = group_bootstrap(
+    uncertainty_ci = intervals(
         groups,
         uncertainty_statistic,
         config.bootstrap_repeats,
@@ -266,14 +284,16 @@ def evaluate(
             subgroups[field][value] = {
                 "metrics": group_metrics,
                 "n": len(indices),
-                "independent_groups": len(set(groups[indices])),
+                "independent_groups": None if descriptive else len(set(groups[indices])),
                 "status": "insufficient_sample"
                 if len(indices) < config.min_subgroup_size
                 or len(set(groups[indices])) < config.min_subgroup_groups
+                else "descriptive_image_only"
+                if descriptive
                 else "descriptive",
                 "rejection_rate": float(1 - accepted[indices].mean()),
                 "calibration": calibration_metrics(y[indices], probabilities[indices]),
-                "confidence_intervals": group_bootstrap(
+                "confidence_intervals": intervals(
                     groups[indices],
                     _subgroup_metric(binary_y, scores, threshold, indices),
                     config.bootstrap_repeats,
@@ -306,7 +326,7 @@ def evaluate(
                 config.bootstrap_repeats,
                 config.seed,
             )
-            if len(eligible) >= 2
+            if len(eligible) >= 2 and not descriptive
             else {"status": "insufficient_annotated_groups"}
         )
     try:
@@ -396,7 +416,10 @@ def evaluate(
             "config": config.model_dump(),
             "git_sha": git_sha,
             "python": platform.python_version(),
-            "independent_groups": len(set(groups)),
+            "independent_groups": None if descriptive else len(set(groups)),
+            "statistical_unit": "image_descriptive_only"
+            if descriptive
+            else "documented_patient_or_lesion_groups",
             "source_code_sha256": {
                 file.name: sha256(file) for file in sorted(Path(__file__).parent.glob("*.py"))
             },
@@ -411,6 +434,9 @@ def evaluate(
             "Subgroup gaps are descriptive, confounded and not proof of discrimination.",
             "Unknown skin-tone annotations are never inferred from pixels.",
             "Pretraining overlap: " + config.pretraining_overlap,
+            "External cohort lacks reliable identity annotations: image-level descriptive results only, no patient independence or grouped confidence intervals."
+            if descriptive
+            else "Grouped uncertainty uses documented identities, subject to their annotation quality.",
         ],
         "evaluation_date": datetime.now(UTC).isoformat(),
     }

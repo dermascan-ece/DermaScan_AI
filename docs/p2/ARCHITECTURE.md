@@ -1,4 +1,4 @@
-# Architecture et pipeline P2 0.4.0
+# Architecture et pipeline P2 0.5.0
 
 ```mermaid
 flowchart LR
@@ -39,3 +39,20 @@ flowchart TB
 OpenCV/ImageHash traitent uniquement les images autorisées pour la revue. Les masques sont liés aux groupes des photographies et restent hors des entrées photo seule. Les transformations futures héritent du groupe parent. FAISS/embeddings/FiftyOne ne sont pas requis pour les 1 042 images de la file actuelle; aucun poids fondation n'a été téléchargé. DuckDB sert aux requêtes analytiques, Pandera aux contrats, Parquet au stockage typé.
 
 Le cache de similarité contient des tableaux numériques, jamais de pickle chargé. Le SQLite des décisions conserve auteurs/protocole et doit rester privé. DVC garde un risque diskcache non corrigé dans son environnement séparé; une venv n'est pas un confinement système. Ni photos, ni catalogue médical individuel, ni vignettes n'entrent dans Git ou les ZIP de code/preuves.
+
+## Verrouillage 0.5.0
+
+```mermaid
+flowchart LR
+  R[Revues historisées et conflits] --> P[Protocole lié aux données]
+  P --> H[Trois attestations P2-A P2-B P3]
+  H --> S[Nouveau release scellé]
+  S --> B[Paquet P3 test aveugle]
+  B --> I[SHA image et poids avant export]
+  I --> V[Versions et sidecars vérifiés]
+  V --> C[Calibration sur réserve inscrite]
+  C --> T[Évaluation du test inscrit]
+  T --> A[Agrégats autorisés et MLflow local]
+```
+
+Les arcs après les trois approbations décrivent le mécanisme futur : aucun gel réel ni résultat de modèle officiel. La démonstration entraînée suit une chaîne séparée entièrement synthétique.

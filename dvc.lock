@@ -7,10 +7,10 @@ stages:
     deps:
     - path: reports/shareable/data_summary.json
       hash: md5
-      md5: 39da9a2d9cf423f2476cb16edf437703
-      size: 3070
+      md5: 4e9e69a6b2df7ef3a1018a33f04e03d8
+      size: 3140
     outs:
     - path: reports/shareable/data_summary.versioned.json
       hash: md5
-      md5: 39da9a2d9cf423f2476cb16edf437703
-      size: 3070
+      md5: 4e9e69a6b2df7ef3a1018a33f04e03d8
+      size: 3140

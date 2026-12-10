@@ -1,46 +1,45 @@
-# Avancement P2 0.4.0 — 10 décembre 2026
+# Clôture technique P2 0.5.0 — 10 décembre 2026
 
-Reprise de **9d741d9**, branche `feat/p2-data-evaluation`. Les 118 tests historiques ont été reproduits. Le rapport de référence actuel est [REPORT_V04.md](REPORT_V04.md); les bilans 0.3 restent dans [archive/v0.3.0](archive/v0.3.0/PROGRESS.md).
+Reprise de **391dd72**, sur `feat/p2-data-evaluation`, avec intégration des huit priorités de l'audit indépendant. **Aucun gel réel, aucune approbation fabriquée, aucun modèle officiel évalué, aucune écriture distante.** Les 139 tests historiques ont été reproduits avant modification (31,76 s); les fixtures ont ensuite été adaptées aux nouveaux contrats explicites de sécurité, sans affaiblir leurs assertions scientifiques.
 
-**État vérifié : 139 tests réussis (103.86 s), mêmes 139 tests réussis dans un environnement vierge (61.89 s), couverture 91.48 %, Ruff et MyPy validés (34 modules).** Le dashboard a été parcouru par AppTest sur les douze vues avec les artefacts réels et son panneau de revue ouvert, sans décision soumise. Les cinq figures PNG ont été inspectées visuellement; pas de capture navigateur du dashboard revendiquée.
+Résultats finaux : **161 tests réussis**, puis **161** dans un environnement vierge. Couverture globale **90.75 %**, CLI **70.46 %**. Ruff et MyPy validés, 41 modules. Le parcours de gel, paquet, évaluation et comparaison est exécuté sur des fixtures; il ne représente aucune approbation humaine réelle. Le nombre de tests ou leur couverture ne démontrent pas une validité clinique. Les temps détaillés sont dans les XML; les mesures antérieures interrompues par une suspension prolongée du poste ne sont pas utilisées comme benchmarks.
 
-| Lot | Développement / preuves | Validation réelle / limite |
+## Données et exécutions réelles
+
+Trois sources : HAM10000 **10 015 / 10 013 SHA**, ISIC 2016 **1 279 / 1 275**, PAD local **2 298 / 2 283**. Total **13 592 / 13 571**, unicité calculée globalement. Un nouveau scan de toutes les photos et de raw.zip confirme zéro changement. Archive : 7 250 511 955 octets, SHA `8add9dd8f2156aedf9b9de1d2b8afd2bdf224b20011df392c48bd6cba0c09f5d`. Les 11 288 fichiers distincts HAM/ISIC aux droits revus ne sont pas des patients uniques ni des exemples cliniquement validés. Les 10 015 masques restent distincts des photos; 1 514 AppleDouble sont exclus.
+
+| Lot | Réalisation vérifiée | Limite restante |
 |---|---|---|
-| Reprise et intégrité | 118 tests initiaux; reverification.json | 13 592 SHA recalculés, zéro changement, archive originale intacte |
-| Unicité globale | Catalogue Parquet + test global | 3 sources, 13 571 SHA distincts globalement, zéro groupe exact croisé |
-| Similarités | wHash/SSIM/ORB, cache sûr, règles A–D testées | 7 030 paires/1 042 images, toutes C; 52 groupes de revue, pas d'identité confirmée |
-| Revue persistante | SQLite, corrections, deux noms, consensus, transitivité testés | Interface ouverte sur données réelles; zéro revue humaine réelle |
-| Calibration de triage | Isotone pondérée, séparation groupée, tests synthétiques | Bloquée par absence de référence humaine; aucune précision réelle annoncée |
-| Masques | Licence et SHA officiels, audit morphologique, métriques testées | 10 015 correspondances; 0 vides, 2 tout-avant-plan, 119 multicomposantes; extension équipe à valider |
-| PAD | Nouveaux accès publics documentés, comparaison miroir | Toujours en quarantaine; CSV/image officiel manquant, aucune levée fictive |
-| ISIC 2016 | Origines train/test et doublons documentés | 1 279 photos, 1 275 SHA; 3 paires exactes entre anciennes partitions; externe candidat |
-| Découpage | Trois stratégies, distributions/groupes/empreintes | Candidat unique 7 673 / 1 161 / 1 179; zéro lien hash connu traversant; pas de gel |
-| Paquet P3 | Manifestes et test aveugle, poids train, loader et export testés | Chargement PyTorch CPU réel; aucun modèle/poids/optimiseur; entraînement bloqué avant accord |
-| Évaluation / biais / robustesse | Moteur existant vérifié, segmentation ajoutée | Validation synthétique; pas de prédictions P3 ni d'équité mesurable réelle |
-| MLOps | uv, Parquet/Polars/Pandera/DuckDB, Streamlit/Plotly, MLflow/DVC | Run d'audit réel 30fdda4a1f684868880f69eccad1f13f; DVC agrégats puis skip |
-| Sécurité | pip-audit core et torch : aucun avis connu remonté; Bandit | DVC diskcache non corrigé, venv/cache séparés, pas de confinement OS |
-| Documentation / figures | Rapports sources, modèles, schémas, guide P2/P3/P1/P4/P5 | Aucun résultat publié incompatible transformé en performance du projet |
-| GitHub / Docker | Vérifications exécutées | REST 404, WRITE non démontré, pas de push/PR/merge; daemon Docker arrêté |
+| Graphe HAM | 10 013 sommets/20 138 liens; principale 2 297/18 663 | 1 118 IDs de lésions, aucun patient connu; 184 ponts contractés, noyau dense de 1 964 photos même après retrait hypothétique de tous les ponts |
+| Revue | Profils locaux, trois populations, filtres, historique, reprise et consensus | Zéro vote réel; les 7 030 C et 3 883 croisés ne sont pas résolus |
+| Découpages | A conservé 7 673/1 161/1 179; C 7 673/1 149/1 172 | C exclut 19 cas avec sélection; B non généré sans revue réelle; A recommandé sous approbation |
+| Gel | Catalogue/distributions/licences/décisions/conflits/mapping/endpoint liés par hashes | Trois attestations P2-A/P2-B/P3 requises; contrôle déclaratif, pas authentification cryptographique |
+| Paquet P3 | p3-1.1, licences/versions, test aveugle, tuning/calibration disjoints et références contrôlées | Candidat non autorisé à l'entraînement; paquet approuvé à générer après gel |
+| Exports et évaluation | SHA image avant callback, poids/modèle/prétraitement/paquet liés; une commande officielle | Modèles/prédictions officiels P3 absents; pas de métrique clinique |
+| Cohortes sans IDs | Politique externe descriptive explicite, IC groupés désactivés | Aucune indépendance patient inventée; protocole externe encore à valider |
+| Démonstration | P2_SMOKE_TEST_BASELINE réellement entraîné sur 126 images synthétiques, 27 validation/27 réserve | Zéro photo médicale lue, pas M0; MLflow, rapports et dashboard vérifiés |
+| PAD/DDI | Provenance PAD réétudiée; DDI en quarantaine par défaut sans attestation individuelle | PAD 403/404 et 250 numéros de lésion multi-patients du miroir; DDI absent |
+| Masques | Provenance/licence antérieure reconfirmée, audit et métriques disponibles | 2 entièrement blancs, 119 multicomposantes; segmentation facultative, aucun Dice réel |
+| Dashboard | Douze vues réelles, trois revues et graphe chargés par AppTest | Pas de capture navigateur ni certification WCAG/recette utilisateur |
+| MLOps/sécurité | uv, NetworkX justifié, core scanné, DVC agrégats puis skip | diskcache vulnérable isolé, non corrigé; Docker daemon absent, CI distante non exécutée |
 
-## Données et artefacts locaux
+## Où travailler
 
-Photographies : HAM10000 10 015/10 013 SHA, ISIC 2016 1 279/1 275, PAD 2 298/2 283. Total 13 592/13 571. **11 288** fichiers distincts HAM/ISIC ont des droits revus, sans garantie d'éligibilité clinique finale; PAD demeure en quarantaine. Les masques sont des ressources auxiliaires, pas un quatrième corpus photographique.
+- Catalogue versionné : `data/unified/v0.5.0/`.
+- Candidat A : `data/splits/v0.4.0/allhash_guard_unique/`, conservé pour préserver son identité et l'historique.
+- Étude B/C : `data/splits/v0.5.0/`; B n'existe pas physiquement sans décisions réelles.
+- Paquet actuel : **`data/packages/P3-v0.5.0-final/`**, candidat p3-1.1. Les anciens paquets 0.4 et brouillons 0.5 sont conservés sans modification silencieuse.
+- Gel à préparer : `data/reviews/freeze-v0.5.0-audit/`, trois formulaires faux par défaut.
+- Preuves : `reports/v0.5.0/`, `reports/verification/`, `reports/synthetic-smoke-v0.5.0/`.
 
-Catalogue : `data/unified/v0.4.0/`. Candidats : `data/splits/v0.4.0/`. Paquet P3 : `data/packages/P3-v0.4.0/`. Preuves : `reports/v0.4.0/` et `reports/verification/`. Ces catalogues et données individuelles restent locaux; code/preuves ZIP utilisent des listes autorisées sans photos, masques, labels individuels ou vignettes.
+## Interventions restantes, sans développement facultatif supplémentaire
 
-Le candidat 0.3 gardait les 10 015 IDs, avec deux paires de fichiers identiques co-groupées pour traçabilité. Le candidat 0.4 proposé garde 10 013 représentants et les correspondances d'alias. Le groupe provisoire maximal de 2 297 images impose environ 76,6/11,6/11,8 au lieu de 70/15/15. Ce compromis doit être validé; il ne prouve pas l'absence de patients communs inconnus ni de contamination de préentraînement.
+1. Deux P2 examinent les priorités/échantillon, conflits et règles conservatrices; préciser les cas restant incertains. Revoir les chevauchements inter-datasets avant test externe.
+2. P2/P3 décident mapping clinique, endpoint, version, exclusions, distributions, préentraînement et politique de cas non résolus. Trois approbations réelles, puis nouvelle livraison gelée et paquet approuvé.
+3. Récupérer le CSV PAD officiel et vérifier métadonnées et pixels; expliquer les discordances patient/lésion et le tag EXIF avant proposition de levée de quarantaine.
+4. Chaque utilisateur DDI suit l'autorisation officielle; aucune acceptation/redistribution à sa place. L'adaptateur est testé uniquement sur fixtures.
+5. P3 fournit M0–M3, poids/SHA/prétraitement et exports avec sidecars. P2 évalue sur protocole approuvé, fait relire les chiffres et produit les résultats réels d'équité/robustesse.
+6. Recette des deux étudiants, contrôle visuel utilisateur/accessibilité, Docker et CI distante, puis intégration par le propriétaire. Aucun push/PR/merge sans autorisation explicite.
+7. Extension segmentation seulement si l'équipe la retient; aucun masque réel dans le test photo seule. Maintenir DVC isolé ou le suspendre tant qu'aucun correctif n'est vérifié.
 
-## Travail restant précisément identifié
-
-1. Deux P2 examinent indépendamment l'échantillon de 60 paires puis les groupes prioritaires. Résoudre les conflits, calibrer sur une référence suffisante; aucun résultat humain ne peut être simulé.
-2. P2/P3 approuvent mapping clinique, endpoint, groupes conservateurs, exclusions et réserves. Geler ensuite une nouvelle version via la procédure d'approbation existante; régénérer le paquet P3 approuvé.
-3. Obtenir les octets officiels PAD et comparer annotations ET pixels; traiter le tag EXIF dans une copie dérivée autorisée avant proposition de levée de quarantaine.
-4. Chaque utilisateur DDI suit la procédure officielle d'autorisation; importer et auditer seulement après accès, sans redistribution.
-5. Revoir les 3 883 candidats perceptuels inter-datasets et les corpus de préentraînement avant de finaliser les évaluations externes. Le zéro SHA croisé ne suffit pas.
-6. P3 fournit les prédictions M0–M3 et les métadonnées des poids/prétraitements. P2 ajuste sur calibration, évalue une fois sur test approuvé, produit IC/équité/robustesse réels et fait relire les chiffres.
-7. L'équipe décide l'extension segmentation; revoir les deux masques blancs et les composantes, définir invites/ROI et métriques avant essai. Aucun masque réel au test photo seule.
-8. Confirmer l'accès GitHub WRITE puis publier la branche et une PR brouillon, sans fusion main. Le dépôt officiel demandé est dermascan-ece/DermaScan_AI; le remote historique naura84 est conservé sans le supposer accessible.
-9. Démarrer Docker pour valider l'image; exécuter la CI distante Windows/Linux et la recette visuelle/utilisateur. L'audit local ne prouve pas ces exécutions.
-10. Maintenir DVC isolé ou suspendre son usage; aucun correctif diskcache vérifié. Les SHA/manifestes + Git suffisent en alternative sans exécuter DVC.
-
-La validation scientifique finale (F) et l'approbation humaine (H) ne sont pas acquises. Aucun test gelé ni score clinique officiel. Les travaux encore dépendants sont explicitement distingués du développement testé et des audits réels.
+Guides : [démarrage](QUICKSTART_V05.md), [P2-A](REVIEW_P2_A.md), [P2-B](REVIEW_P2_B.md), [gel](FREEZE_PROTOCOL.md), [P3](INTEGRATION_P3_V05.md), [graphe](GRAPH_V05.md), [provenance](PROVENANCE_V05.md). Les corrections détaillées sont dans [AUDIT_CORRECTIONS.md](../../AUDIT_CORRECTIONS.md). Aucune validation scientifique finale n'est revendiquée.

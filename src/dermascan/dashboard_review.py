@@ -31,6 +31,25 @@ def review_panel(queue_path: Path, catalogue: Path, image_root: Path, ledger: Pa
     st.metric(
         "Paires avec accord de deux réviseurs", sum(r["status"] == "agreed" for r in consensus)
     )
+    st.progress(
+        sum(r["status"] == "agreed" for r in consensus) / len(pairs) if pairs else 0,
+        text=f"{sum(r['status'] == 'conflict' for r in consensus)} désaccords · {len(store.records())} décisions historisées",
+    )
+    profiles_path = Path("data/reviews/local_profiles.json")
+    profiles = (
+        json.loads(profiles_path.read_text(encoding="utf-8")) if profiles_path.is_file() else {}
+    )
+    profile = st.selectbox(
+        "Identification locale du réviseur",
+        ["Saisie libre"] + sorted(profiles),
+        key="review_local_profile",
+    )
+    if profile != "Saisie libre" and profile != st.session_state.get("review_last_profile"):
+        st.session_state["reviewer_name"] = profiles[profile]
+    st.session_state["review_last_profile"] = profile
+    st.caption(
+        "Profil local déclaratif : chaque personne sélectionne son identité. Ce choix n'authentifie pas une personne et ne vaut pas approbation du test."
+    )
     levels = st.multiselect(
         "Niveaux de priorité",
         ["A", "B", "C", "D"],
@@ -43,6 +62,9 @@ def review_panel(queue_path: Path, catalogue: Path, image_root: Path, ledger: Pa
         "État des décisions", ["Tous", "pending", "conflict", "agreed"], key="review_status"
     )
     sample_only = st.checkbox("Échantillon de calibration humaine uniquement", key="review_sample")
+    own_pending = st.checkbox("Paires que je n’ai pas encore examinées", key="review_own_pending")
+    reviewer_name = st.session_state.get("reviewer_name", "").strip().casefold()
+    own_ids = {r["pair_id"] for r in store.records() if r["reviewer"].casefold() == reviewer_name}
     sample_file = queue_path.parent / "human_calibration_sample.json"
     sample_ids = (
         {p["pair_id"] for p in json.loads(sample_file.read_text())}
@@ -56,6 +78,7 @@ def review_panel(queue_path: Path, catalogue: Path, image_root: Path, ledger: Pa
         and (bundle == "Tous" or p["review_bundle"] == bundle)
         and (status == "Tous" or statuses[p["pair_id"]]["status"] == status)
         and (not sample_only or p["pair_id"] in sample_ids)
+        and (not own_pending or p["pair_id"] not in own_ids)
     ]
     st.caption(
         f"{len(selected)} paires filtrées; conservation et reprise automatiques des décisions enregistrées."
@@ -87,6 +110,13 @@ def review_panel(queue_path: Path, catalogue: Path, image_root: Path, ledger: Pa
         r["image_id"]: r
         for r in frame.filter(pl.col("image_id").is_in([pair["left"], pair["right"]])).to_dicts()
     }
+    current_assignments = {}
+    for part in ["train", "validation", "test"]:
+        current = Path("data/splits/v0.4.0/allhash_guard_unique") / f"{part}.parquet"
+        if current.is_file():
+            current_assignments.update(
+                dict.fromkeys(pl.read_parquet(current)["image_id"].to_list(), part)
+            )
     for column, side in zip(st.columns(2), ["left", "right"], strict=True):
         row = metadata[pair[side]]
         if row.get("license") and row.get("usage_status") == "reviewed":
@@ -97,18 +127,26 @@ def review_panel(queue_path: Path, catalogue: Path, image_root: Path, ledger: Pa
                 column.image(image, caption=row["image_id"], width=320)
         column.json(
             {
-                k: row.get(k)
-                for k in [
-                    "dataset",
-                    "original_label",
-                    "patient_id",
-                    "lesion_id",
-                    "image_width",
-                    "image_height",
-                    "usage_status",
-                ]
+                "partition_candidat_actuel": current_assignments.get(
+                    row["image_id"], row.get("split")
+                ),
+                **{
+                    k: row.get(k)
+                    for k in [
+                        "dataset",
+                        "original_label",
+                        "patient_id",
+                        "lesion_id",
+                        "image_width",
+                        "image_height",
+                        "usage_status",
+                    ]
+                },
             }
         )
+    st.caption(
+        "Les partitions du candidat actuel sont dans les métadonnées ci-dessus. Les champs left_split/right_split historiques des signaux se rapportent à leur candidat d'origine."
+    )
     st.json(
         {
             k: pair.get(k)

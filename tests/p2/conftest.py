@@ -1,3 +1,5 @@
+import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -6,6 +8,9 @@ import pytest
 from PIL import Image
 
 from dermascan.evaluation import EvaluationConfig
+from dermascan.freeze_protocol import CRITERIA, prepare_freeze
+from dermascan.io import sha256, write_json
+from dermascan.split import freeze_split
 
 
 @pytest.fixture
@@ -81,3 +86,55 @@ def image(tmp_path: Path) -> Path:
         path
     )
     return path
+
+
+@pytest.fixture
+def protocol_fixture(catalogue, tmp_path):
+    frame = catalogue.with_columns(
+        pl.lit("clinical").alias("image_type"), pl.lit("fixture terms").alias("license")
+    )
+    candidate = tmp_path / "candidate"
+    freeze_split(frame, candidate, candidate=True)
+    pairs = tmp_path / "pairs.json"
+    write_json(pairs, [])
+    decisions = tmp_path / "decisions.json"
+    write_json(decisions, {"protocol_version": "fixture-not-human", "records": []})
+    bundle = tmp_path / "bundle"
+    prepare_freeze(candidate, pairs, decisions, bundle)
+    protocol = bundle / "protocol.json"
+    content = json.loads(protocol.read_text())
+    content["dataset_version"] = "fixture-v1"
+    content["mapping"] = {
+        "classes": ["negative", "positive"],
+        "labels": {"negative": "negative", "positive": "positive"},
+        "positive_labels": ["positive"],
+        "endpoint": "Synthetic fixture",
+    }
+    write_json(protocol, content)
+    write_json(
+        bundle / "P3.json",
+        {
+            "role": "P3",
+            "reviewer": "SYNTHETIC Fixture P3",
+            "reviewed_at": datetime.now(UTC).isoformat(),
+            "protocol_sha256": sha256(protocol),
+            **dict.fromkeys(CRITERIA, True),
+            "notes": "Synthetic test only, never actual P3 approval",
+        },
+    )
+    approvals = []
+    for role, reviewer in [("P2-A", "SYNTHETIC Fixture A"), ("P2-B", "SYNTHETIC Fixture B")]:
+        path = bundle / f"{role}.json"
+        write_json(
+            path,
+            {
+                "role": role,
+                "reviewer": reviewer,
+                "reviewed_at": datetime.now(UTC).isoformat(),
+                "protocol_sha256": sha256(protocol),
+                **dict.fromkeys(CRITERIA, True),
+                "notes": "Synthetic test only, never actual human approval",
+            },
+        )
+        approvals.append(path)
+    return candidate, protocol, approvals, tmp_path / "frozen"
