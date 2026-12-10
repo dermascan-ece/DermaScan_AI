@@ -7,6 +7,8 @@ from typing import Any
 
 import plotly.graph_objects as go
 
+from dermascan.evaluation import aggregate_export
+
 
 def report(result: dict[str, Any], output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
@@ -130,9 +132,7 @@ def report(result: dict[str, Any], output: Path) -> None:
     )
     (output / "evaluation.html").write_text(document, encoding="utf-8")
     # Aggregate export intended for P4/P5. Error lists and validation identities stay local.
-    public = {
-        key: value for key, value in result.items() if key not in {"errors", "input_file_hashes"}
-    }
+    public = aggregate_export(result)
     (output / "performance_public.json").write_text(
         json.dumps(public, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8"
     )

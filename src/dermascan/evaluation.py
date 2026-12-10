@@ -2,6 +2,7 @@
 
 import json
 import platform
+import shutil
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,6 +27,7 @@ from dermascan.metrics import (
     group_bootstrap,
     multiclass_metrics,
     select_threshold,
+    subgroup_gap_intervals,
 )
 
 
@@ -119,6 +121,7 @@ def _identity_keys(frame: pl.DataFrame) -> set[tuple[str, ...]]:
             "lesion_id",
             "image_hash",
             "duplicate_group",
+            "augmentation_parent_id",
             "group_id",
         ]:
             if row.get(field) is not None and str(row[field]).strip():
@@ -153,6 +156,10 @@ def fit_artifact(
         raise ValueError(
             "Calibration, operating thresholds and rejection require the validation split"
         )
+    if not all(row.get("patient_id") or row.get("lesion_id") for row in validation.to_dicts()):
+        raise ValueError("Validation requires patient or lesion identities for leakage checks")
+    if any(row.get("usage_status") == "quarantine" for row in validation.to_dicts()):
+        raise ValueError("Quarantined observations cannot be used for calibration")
     y, probabilities = align(validation, predictions, config.classes)
     if len(set(y)) != len(config.classes):
         raise ValueError("Validation must contain every configured class")
@@ -193,6 +200,8 @@ def evaluate(
     truth: pl.DataFrame, predictions: pl.DataFrame, artifact: dict[str, Any]
 ) -> dict[str, Any]:
     config = EvaluationConfig.model_validate(artifact["config"])
+    if any(row.get("usage_status") == "quarantine" for row in truth.to_dicts()):
+        raise ValueError("Quarantined observations cannot be used for evaluation")
     if artifact.get("artifact_hash") != fingerprint(
         {k: v for k, v in artifact.items() if k != "artifact_hash"}
     ):
@@ -225,8 +234,29 @@ def evaluate(
         config.bootstrap_repeats,
         config.seed,
     )
+
+    def uncertainty_statistic(indices: np.ndarray) -> dict[str, Any]:
+        selected = indices[accepted[indices]]
+        return {
+            "rejection_rate": float(1 - accepted[indices].mean()),
+            "accepted_categorical_risk": float(
+                (probabilities[selected].argmax(axis=1) != y[selected]).mean()
+            )
+            if len(selected)
+            else None,
+            "ece": calibration_metrics(y[indices], probabilities[indices])["ece"],
+        }
+
+    uncertainty_ci = group_bootstrap(
+        groups,
+        uncertainty_statistic,
+        config.bootstrap_repeats,
+        config.seed,
+        ("rejection_rate", "accepted_categorical_risk", "ece"),
+    )
     subgroups: dict[str, Any] = {}
     gaps: dict[str, dict[str, float | None]] = {}
+    gap_intervals: dict[str, Any] = {}
     for field in ["dataset", "image_type", "skin_tone"]:
         values = np.array([str(row.get(field) or "unknown") for row in truth.to_dicts()])
         subgroups[field] = {}
@@ -260,9 +290,31 @@ def evaluate(
                 and value != "unknown"
             ]
             gaps[field][key] = max(defined) - min(defined) if len(defined) >= 2 else None
+        eligible = [
+            value
+            for value, item in subgroups[field].items()
+            if value != "unknown" and item["status"] == "descriptive"
+        ]
+        gap_intervals[field] = (
+            subgroup_gap_intervals(
+                binary_y,
+                scores,
+                groups,
+                values,
+                eligible,
+                threshold,
+                config.bootstrap_repeats,
+                config.seed,
+            )
+            if len(eligible) >= 2
+            else {"status": "insufficient_annotated_groups"}
+        )
     try:
+        git_executable = shutil.which("git")
+        if git_executable is None:
+            raise OSError("Git is unavailable")
         git_sha = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL
+            [git_executable, "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL
         ).strip()
     except (OSError, subprocess.CalledProcessError):
         git_sha = "unavailable"
@@ -308,8 +360,10 @@ def evaluate(
         else None,
         "risk_coverage": risk_coverage(y, probabilities),
         "confidence_intervals": ci,
+        "uncertainty_confidence_intervals": uncertainty_ci,
         "subgroup_metrics": subgroups,
         "absolute_subgroup_gaps": gaps,
+        "subgroup_gap_confidence_intervals": gap_intervals,
         "errors": [
             {
                 "image_id": identifier,
@@ -323,6 +377,19 @@ def evaluate(
             )
             if probs.argmax() != true
         ],
+        "binary_errors": [
+            {
+                "image_id": identifier,
+                "reference": int(reference),
+                "prediction": int(score >= threshold),
+                "positive_probability": float(score),
+                "accepted": bool(accept),
+            }
+            for identifier, reference, score, accept in zip(
+                truth["image_id"], binary_y, scores, accepted, strict=True
+            )
+            if int(score >= threshold) != reference
+        ],
         "provenance": {
             "reference_signature": _signature(truth),
             "validation_artifact_hash": artifact["artifact_hash"],
@@ -330,6 +397,9 @@ def evaluate(
             "git_sha": git_sha,
             "python": platform.python_version(),
             "independent_groups": len(set(groups)),
+            "source_code_sha256": {
+                file.name: sha256(file) for file in sorted(Path(__file__).parent.glob("*.py"))
+            },
         },
         "limitations": [
             "Academic prototype; not a diagnosis or validated medical device.",
@@ -357,6 +427,8 @@ def compare(
     repeats: int = 1000,
     seed: int = 42,
 ) -> dict[str, Any]:
+    if not all(row.get("patient_id") or row.get("lesion_id") for row in truth.to_dicts()):
+        raise ValueError("Paired cluster comparison requires patient or lesion identities")
     y, a = align(truth, left, classes)
     _, b = align(truth, right, classes)
     positive = [classes.index(label) for label in positive_labels]
@@ -389,6 +461,38 @@ def save_export(output: Path, result: dict[str, Any], inputs: list[Path] | None 
         result["input_file_hashes"] = {path.name: sha256(path) for path in inputs}
     write_json(output / "metrics.json", result)
     write_json(output / "metrics.schema.json", EvaluationExport.model_json_schema())
+
+
+def aggregate_export(result: dict[str, Any]) -> dict[str, Any]:
+    """Explicit aggregate allowlist: new row-level outputs cannot leak by default."""
+    allowed = {
+        "schema_version",
+        "model_version",
+        "dataset_version",
+        "endpoint",
+        "synthetic",
+        "metrics",
+        "multiclass",
+        "thresholds",
+        "metrics_at_target_sensitivity_threshold",
+        "calibration",
+        "rejection_rate",
+        "coverage",
+        "accepted_metrics",
+        "accepted_categorical_risk",
+        "risk_coverage",
+        "confidence_intervals",
+        "subgroup_metrics",
+        "absolute_subgroup_gaps",
+        "subgroup_gap_confidence_intervals",
+        "provenance",
+        "limitations",
+        "evaluation_date",
+        "curves",
+        "probability_histogram",
+    }
+    allowed.add("uncertainty_confidence_intervals")
+    return {key: value for key, value in result.items() if key in allowed}
 
 
 def read_artifact(path: Path) -> dict[str, Any]:

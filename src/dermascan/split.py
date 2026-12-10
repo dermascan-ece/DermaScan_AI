@@ -11,15 +11,31 @@ import polars as pl
 from sklearn.model_selection import GroupShuffleSplit
 
 from dermascan.data import identity_groups
-from dermascan.io import fingerprint, sha256, write_json
+from dermascan.io import fingerprint, safe_path, sha256, write_json
 from dermascan.schema import validate_metadata
 
 
-def verify_split(output: Path) -> dict[str, Any]:
+def verify_split(output: Path, require_frozen: bool = False) -> dict[str, Any]:
     manifest = json.loads((output / "split_manifest.json").read_text(encoding="utf-8"))
+    expected = {"train.parquet", "validation.parquet", "test.parquet", "external.parquet"}
+    if set(manifest["files"]) != expected:
+        raise ValueError(
+            "Split manifest must contain exactly the four expected local Parquet files"
+        )
     for name, digest in manifest["files"].items():
-        if sha256(output / name) != digest:
+        if sha256(safe_path(output, name)) != digest:
             raise ValueError(f"Frozen split modified: {name}")
+    frames = [pl.read_parquet(output / name) for name in sorted(expected)]
+    combined = pl.concat(frames, how="vertical")
+    if combined["image_id"].n_unique() != len(combined):
+        raise ValueError("Image ID overlap between split files")
+    checked = combined.with_columns(pl.Series("known_group", identity_groups(combined)))
+    if checked.group_by("known_group").agg(pl.col("split").n_unique())["split"].max() != 1:
+        raise ValueError("Known identity leakage across split files")
+    if require_frozen and not manifest.get("frozen"):
+        raise ValueError(
+            "Candidate split is not approved by the team; final evaluation is forbidden"
+        )
     return manifest
 
 
@@ -53,6 +69,7 @@ def freeze_split(
     seed: int = 42,
     validation_fraction: float = 0.15,
     test_fraction: float = 0.15,
+    candidate: bool = False,
 ) -> dict[str, Any]:
     if not (
         0 < validation_fraction < 1
@@ -63,6 +80,8 @@ def freeze_split(
     frame = validate_metadata(frame).sort("image_id")
     rows = frame.to_dicts()
     for row in rows:
+        if row.get("usage_status") == "quarantine":
+            raise ValueError("Quarantined data cannot enter a training or evaluation split")
         if row.get("audit_status") != "readable" or not row.get("image_hash"):
             raise ValueError(
                 "Split requires a readable, SHA-256-audited catalogue; review exclusions explicitly"
@@ -85,6 +104,7 @@ def freeze_split(
         "seed": seed,
         "validation_fraction": validation_fraction,
         "test_fraction": test_fraction,
+        "candidate": candidate,
     }
     if output.exists():
         manifest = verify_split(output)
@@ -142,7 +162,8 @@ def freeze_split(
             "files": files,
             "counts": counts,
             "warnings": warnings,
-            "frozen": True,
+            "frozen": not candidate,
+            "status": "candidate_pending_team_review" if candidate else "frozen",
             "limitations": [
                 "No known overlap is not proof of unknown patient independence.",
                 "Proportions are approximate under grouping constraints.",
@@ -150,7 +171,12 @@ def freeze_split(
         }
         write_json(staging / "split_manifest.json", manifest)
         (staging / "split_report.md").write_text(
-            "# Découpage figé\n\nNe pas ajuster modèle, calibration ou seuils sur test.\n\n```json\n"
+            (
+                "# Découpage candidat - revue d’équipe en attente\n\n"
+                if candidate
+                else "# Découpage figé\n\n"
+            )
+            + "Ne pas ajuster modèle, calibration ou seuils sur test.\n\n```json\n"
             + json.dumps(manifest, indent=2, ensure_ascii=False)
             + "\n```",
             encoding="utf-8",
@@ -159,4 +185,34 @@ def freeze_split(
     except Exception:
         shutil.rmtree(staging)
         raise
+    return manifest
+
+
+def approve_split(output: Path, review_file: Path) -> dict[str, Any]:
+    manifest = verify_split(output)
+    review = json.loads(review_file.read_text(encoding="utf-8"))
+    reviewers = review.get("reviewers", [])
+    criteria = [
+        "grouping_reviewed",
+        "duplicates_reviewed",
+        "licenses_reviewed",
+        "external_independence_reviewed",
+    ]
+    if len(set(reviewers)) < 2 or not all(
+        isinstance(name, str) and name.strip() for name in reviewers
+    ):
+        raise ValueError("Two distinct named team reviewers are required")
+    if not all(review.get(key) is True for key in criteria) or not review.get("notes"):
+        raise ValueError(
+            "Review must explicitly document every scientific criterion and decision notes"
+        )
+    if manifest.get("frozen"):
+        raise ValueError("Split is already frozen; do not alter its approval record")
+    manifest.update(
+        frozen=True,
+        status="frozen_after_team_review",
+        approval=review,
+        approval_sha256=sha256(review_file),
+    )
+    write_json(output / "split_manifest.json", manifest)
     return manifest

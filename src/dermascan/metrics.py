@@ -161,14 +161,30 @@ def group_bootstrap(
     metric: Callable[[np.ndarray], dict[str, Any]],
     repeats: int = 1000,
     seed: int = 42,
-    keys: tuple[str, ...] = ("auroc", "auprc", "sensitivity", "specificity", "brier"),
+    keys: tuple[str, ...] = (
+        "auroc",
+        "auprc",
+        "sensitivity",
+        "specificity",
+        "brier",
+        "f1",
+        "accuracy",
+        "fnr",
+        "fpr",
+    ),
 ) -> dict[str, Any]:
     if repeats < 20:
         raise ValueError(
             "Use at least 20 bootstrap repeats (1000 or more recommended for reporting)"
         )
-    unique = np.unique(groups)
-    positions = [np.flatnonzero(groups == group) for group in unique]
+    unique, inverse = np.unique(groups, return_inverse=True)
+    if not len(unique):
+        raise ValueError("Bootstrap requires observations and known groups")
+    if any(group is None or str(group).strip() == "" for group in groups):
+        raise ValueError("Bootstrap group IDs must be non-empty")
+    # One sort replaces a full scan for each group (O(n log n), not O(n*g)).
+    order = np.argsort(inverse, kind="stable")
+    positions = np.split(order, np.cumsum(np.bincount(inverse))[:-1])
     rng = np.random.default_rng(seed)
     values: dict[str, list[float]] = {key: [] for key in keys}
     for _ in range(repeats):
@@ -182,15 +198,64 @@ def group_bootstrap(
     return {
         key: {
             "lower": float(np.quantile(samples, 0.025))
-            if len(samples) >= 20 and len(unique) >= 2
+            if len(samples) >= max(20, int(0.8 * repeats)) and len(unique) >= 2
             else None,
             "upper": float(np.quantile(samples, 0.975))
-            if len(samples) >= 20 and len(unique) >= 2
+            if len(samples) >= max(20, int(0.8 * repeats)) and len(unique) >= 2
             else None,
             "valid_replicates": len(samples),
             "requested_replicates": repeats,
             "independent_groups": len(unique),
             "method": "grouped percentile bootstrap 95%",
+            "valid_fraction": len(samples) / repeats,
+            "status": "estimable"
+            if len(samples) >= max(20, int(0.8 * repeats)) and len(unique) >= 2
+            else "insufficient_valid_replicates",
         }
         for key, samples in values.items()
     }
+
+
+def subgroup_gap_intervals(
+    y: np.ndarray,
+    scores: np.ndarray,
+    groups: np.ndarray,
+    labels: np.ndarray,
+    eligible: list[str],
+    threshold: float,
+    repeats: int,
+    seed: int,
+) -> dict[str, Any]:
+    """Resample the same identity clusters across all groups; fixed eligible groups."""
+    keys = ("sensitivity", "specificity", "auroc", "fnr", "fpr", "f1", "brier")
+    point = {
+        label: binary_metrics(y[labels == label], scores[labels == label], threshold)
+        for label in eligible
+    }
+    participants = {
+        key: [label for label in eligible if point[label][key] is not None] for key in keys
+    }
+
+    def statistic(indices: np.ndarray) -> dict[str, Any]:
+        sampled = {
+            label: binary_metrics(
+                y[indices[labels[indices] == label]],
+                scores[indices[labels[indices] == label]],
+                threshold,
+            )
+            for label in eligible
+        }
+        result = {}
+        for key in keys:
+            values = [sampled[label][key] for label in participants[key]]
+            result[key] = (
+                max(values) - min(values)
+                if len(values) >= 2 and all(value is not None for value in values)
+                else None
+            )
+        return result
+
+    result = group_bootstrap(groups, statistic, repeats, seed, keys)
+    for key in keys:
+        result[key]["participating_groups"] = participants[key]
+    return result

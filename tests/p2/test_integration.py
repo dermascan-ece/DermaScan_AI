@@ -95,17 +95,21 @@ def test_dashboard_all_evaluation_views(references, predictions, config, tmp_pat
     )
     save_export(tmp_path, result)
     app_test = AppTest.from_file(str(Path("dashboard/app.py").resolve())).run(timeout=60)
+    app_test.sidebar.selectbox[0].set_value("Démonstration synthétique").run(timeout=60)
     app_test.sidebar.text_input[0].set_value(str(tmp_path / "metrics.json")).run(timeout=60)
     assert app_test.warning
     for view in [
         "Overview",
         "Model Leaderboard",
         "Dataset Explorer",
+        "Data Quality",
+        "Data Split",
         "Model Evaluation",
         "Fairness & Bias",
         "Calibration & Uncertainty",
         "External Validation",
         "Error Analysis",
+        "Experiment Tracking",
         "Reports",
     ]:
         app_test.sidebar.radio[0].set_value(view).run(timeout=60)

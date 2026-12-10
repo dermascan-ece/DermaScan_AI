@@ -1,16 +1,16 @@
 schema_version: '1.0'
-verified_on: '2026-12-09'
+verified_on: '2026-12-10'
 datasets:
   ham10000:
-    version: 'Unconfirmed: pin the downloaded release'
+    version: '4.0'
     source: 'https://doi.org/10.7910/DVN/DBW86T'
-    license: 'CC BY-NC 4.0 reported in repository; official API verification blocked (403)'
-    license_verified: false
-    access: manual
+    license: 'CC BY-NC 4.0, confirmed in Dataverse version 4.0 termsOfUse'
+    license_verified: true
+    access: public_api
     nominal_images: 10015
     role: internal
     image_type: dermoscopy
-    restrictions: 'Non-commercial; verify release terms before acquisition. No Fitzpatrick field in the standard metadata schema.'
+    restrictions: 'Non-commercial, attribution required. Automatic acquisition pins training image archives and original metadata only. No Fitzpatrick annotation in this distribution.'
   pad_ufes_20:
     version: '1'
     source: 'https://data.mendeley.com/datasets/zr7vgbcyr2/1'

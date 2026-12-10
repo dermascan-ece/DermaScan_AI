@@ -4,7 +4,7 @@ from typing import Literal
 
 import pandera.polars as pa
 import polars as pl
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class ImageRecord(BaseModel):
@@ -17,13 +17,27 @@ class ImageRecord(BaseModel):
     patient_id: str | None = None
     lesion_id: str | None = None
     image_type: str = "unknown"
+    source_dataset: str | None = None
+    license: str | None = None
+    usage_status: Literal["reviewed", "quarantine"] = "quarantine"
+    augmentation_parent_id: str | None = None
+    age: float | None = Field(default=None, ge=0, le=120)
+    sex: str | None = None
+    anatomical_site: str | None = None
     skin_tone: str | None = None
     skin_tone_source: str | None = None
     risk_label: Literal[0, 1] | None = None
     role: Literal["internal", "external"] = "internal"
 
+    @field_validator("patient_id", "lesion_id", "skin_tone", "skin_tone_source", mode="before")
+    @classmethod
+    def normalize_optional_identifiers(cls, value):
+        return value.strip() or None if isinstance(value, str) else value
+
     @model_validator(mode="after")
     def require_annotation_source(self) -> "ImageRecord":
+        if not all(value.strip() for value in [self.image_id, self.dataset, self.original_label]):
+            raise ValueError("IDs, dataset and original label cannot be whitespace")
         if self.skin_tone is not None and not self.skin_tone_source:
             raise ValueError("Annotated skin tone requires skin_tone_source")
         return self

@@ -35,9 +35,10 @@ def demo(output: Path) -> None:
                 "skin_tone": None,
                 "skin_tone_source": None,
                 "role": "internal",
+                "usage_status": "reviewed",
             }
         )
-    catalogue = audit(pl.DataFrame(rows), images, output / "audit")
+    catalogue = audit(pl.DataFrame(rows), images, output / "audit", synthetic=True)
     catalogue.write_parquet(output / "metadata.parquet")
     freeze_split(catalogue, output / "splits")
     config = EvaluationConfig(

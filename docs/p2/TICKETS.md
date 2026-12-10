@@ -14,3 +14,11 @@ Ces tickets sont préparés localement; **ils n’ont pas été créés sur GitH
 | P2-A/B + P1 : recalcul indépendant et rapport officiel | P2-A/B | S16-20 | chiffres reproduits par le second membre, rapport relu, exports P4/P5 validés | évaluations réelles |
 
 Chaque ticket doit être clos sur une preuve (artefact, empreinte, commande et relecteur), pas uniquement sur l’existence d’un fichier.
+
+## Tickets prioritaires après l’audit réel du 10 décembre
+
+- P2-A/P2-B : revoir les trois paires « both_hashes » inter-partitions, puis les 110 pHash; documenter les décisions avant toute approbation du test. Le candidat actuel reste non figé.
+- P2-A : importer raw.zip après transfert Drive authentifié local; vérifier inventaire, provenance, licences et documents. Le contenu n’a pas été inspecté ici.
+- P2-A : résoudre l’accès PAD HTTP 403 et l’autorisation individuelle DDI, sans partage non autorisé.
+- P2/P3 : approuver les classes/risques et fournir les prédictions appariées. Les IC des écarts sont maintenant implémentés; leur interprétation réelle reste à faire.
+- P1/P2 : rétablir l’authentification GitHub et confirmer WRITE avant publication. Aucun de ces tickets n’a été créé à distance.

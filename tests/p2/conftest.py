@@ -21,6 +21,7 @@ def catalogue() -> pl.DataFrame:
                 "patient_id": f"p{i // 2}",
                 "lesion_id": f"l{i}",
                 "role": "internal",
+                "usage_status": "reviewed",
                 "image_type": "synthetic",
                 "audit_status": "readable",
                 "image_hash": f"{i:064x}",

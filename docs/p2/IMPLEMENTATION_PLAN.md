@@ -40,3 +40,7 @@ Le endpoint binaire doit être approuvé avec P3 : mélanome-vs-reste et maligni
 ## Ordre de réalisation
 
 Construire d’abord validation, audit et découpage; ensuite évaluation et exports; enfin intégration, tests, documentation et suivi. Les tâches conditionnées à des accès ou à un choix scientifique restent explicitement ouvertes dans PROGRESS.md.
+
+## Mise à jour du 10 décembre 2026
+
+Ce plan décrit le point de départ historique. HAM v4.0 est désormais acquis et audité, le dashboard a 12 vues et les IC des écarts sont implémentés. Le bilan actuel et ses blocages remplacent les hypothèses initiales : voir [PROGRESS.md](PROGRESS.md) et [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md).

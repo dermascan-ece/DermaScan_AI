@@ -1,8 +1,9 @@
 """Explicit dataset ingestion, licensed downloads and safe archive extraction."""
 
+import hashlib
 import json
 import re
-import zipfile
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,7 @@ import httpx
 import polars as pl
 import yaml
 
-from dermascan.io import safe_path, sha256, write_json
+from dermascan.io import sha256, write_json
 from dermascan.schema import validate_metadata
 
 
@@ -27,27 +28,78 @@ def download(
     *,
     license_reviewed: bool,
     max_bytes: int = 5_000_000_000,
+    checksum_algorithm: str = "sha256",
+    expected_size: int | None = None,
+    progress: bool = False,
 ) -> Path:
     """Resume only against an unchanged ETag; always verify the full final digest."""
     if not license_reviewed:
         raise ValueError("Review the specific file license and access agreement first")
     if urlparse(url).scheme != "https" or urlparse(url).username:
         raise ValueError("An HTTPS source without embedded credentials is required")
-    if not re.fullmatch(r"[a-fA-F0-9]{64}", expected_sha256):
-        raise ValueError("A source SHA-256 is required; do not invent a checksum")
+    if checksum_algorithm not in {"sha256", "md5"}:
+        raise ValueError("Supported source checksums are SHA-256 and MD5")
+    length = 64 if checksum_algorithm == "sha256" else 32
+    if not re.fullmatch(rf"[a-fA-F0-9]{{{length}}}", expected_sha256):
+        raise ValueError(
+            "A source SHA-256 or MD5 of the declared type is required; do not invent a checksum"
+        )
+
+    def verified(path: Path) -> bool:
+        digest = hashlib.new(checksum_algorithm)
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+        return digest.hexdigest() == expected_sha256.lower() and (
+            expected_size is None or path.stat().st_size == expected_size
+        )
+
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists():
-        if sha256(destination) == expected_sha256.lower():
+        if verified(destination):
             return destination
         raise ValueError("Existing destination has a different checksum")
     partial = destination.with_suffix(destination.suffix + ".part")
     state = destination.with_suffix(destination.suffix + ".resume.json")
+    # A previous process may have finished the transfer but stopped before rename.
+    if (
+        partial.exists()
+        and expected_size is not None
+        and partial.stat().st_size == expected_size
+        and verified(partial)
+    ):
+        partial.replace(destination)
+        state.unlink(missing_ok=True)
+        write_json(
+            destination.with_suffix(destination.suffix + ".provenance.json"),
+            {
+                "source": url,
+                "sha256": sha256(destination),
+                "source_checksum": {
+                    "algorithm": checksum_algorithm,
+                    "value": expected_sha256.lower(),
+                },
+                "bytes": destination.stat().st_size,
+                "acquired_at": datetime.now(UTC).isoformat(),
+                "license_reviewed": True,
+            },
+        )
+        return destination
     offset = partial.stat().st_size if partial.exists() and state.exists() else 0
     previous = json.loads(state.read_text()) if offset else {}
     if previous.get("url") != url or not previous.get("etag"):
         offset = 0
     headers = {"Range": f"bytes={offset}-", "If-Range": previous["etag"]} if offset else {}
-    with httpx.Client(timeout=60, follow_redirects=True) as client:
+    started = time.monotonic()
+    last_progress = 0
+
+    def require_https(request: httpx.Request) -> None:
+        if request.url.scheme != "https":
+            raise ValueError("Download redirects must preserve HTTPS")
+
+    with httpx.Client(
+        timeout=60, follow_redirects=True, event_hooks={"request": [require_https]}
+    ) as client:
         with client.stream("GET", url, headers=headers) as response:
             response.raise_for_status()
             resumed = offset > 0 and response.status_code == 206
@@ -59,12 +111,18 @@ def download(
             total = offset if resumed else 0
             write_json(state, {"url": url, "etag": response.headers.get("etag")})
             with partial.open("ab" if resumed else "wb") as stream:
-                for block in response.iter_bytes():
+                for block in response.iter_bytes(chunk_size=1024 * 1024):
                     total += len(block)
                     if total > max_bytes:
                         raise ValueError("Download exceeds the configured byte limit")
                     stream.write(block)
-    if sha256(partial) != expected_sha256.lower():
+                    if progress and total - last_progress >= 64 * 1024 * 1024:
+                        print(
+                            f"{destination.name}: {total / 1e6:.0f} MB / {(expected_size or 0) / 1e6:.0f} MB; {time.monotonic() - started:.1f}s",
+                            flush=True,
+                        )
+                        last_progress = total
+    if not verified(partial):
         raise ValueError("Checksum mismatch; partial file retained for inspection")
     partial.replace(destination)
     state.unlink(missing_ok=True)
@@ -72,7 +130,9 @@ def download(
         destination.with_suffix(destination.suffix + ".provenance.json"),
         {
             "source": url,
-            "sha256": expected_sha256.lower(),
+            "sha256": sha256(destination),
+            "source_checksum": {"algorithm": checksum_algorithm, "value": expected_sha256.lower()},
+            "bytes": destination.stat().st_size,
             "acquired_at": datetime.now(UTC).isoformat(),
             "license_reviewed": True,
         },
@@ -81,15 +141,9 @@ def download(
 
 
 def extract_zip(archive: Path, destination: Path, max_bytes: int = 10_000_000_000) -> None:
-    with zipfile.ZipFile(archive) as source:
-        members = source.infolist()
-        if sum(item.file_size for item in members) > max_bytes:
-            raise ValueError("Archive exceeds the expanded size limit")
-        for item in members:
-            safe_path(destination, item.filename.replace("\\", "/"))
-            if (item.external_attr >> 16) & 0o170000 == 0o120000:
-                raise ValueError("Archive contains a symbolic link")
-        source.extractall(destination)
+    from dermascan.inventory import safe_extract
+
+    safe_extract(archive, destination, max_bytes)
 
 
 def prepare(
@@ -105,7 +159,21 @@ def prepare(
     }
     if dataset not in aliases:
         raise ValueError(f"Unsupported adapter: {dataset}")
-    frame = pl.read_csv(metadata, infer_schema=False, null_values=["", "NA", "NaN", "unknown"])
+    if metadata.suffix.lower() in {".parquet", ".json"}:
+        from dermascan.io import read_table
+
+        frame = read_table(metadata)
+    else:
+        # Dataverse's format=original may return CSV bytes under a .tab API name.
+        with metadata.open(encoding="utf-8-sig") as stream:
+            header = stream.readline()
+        separator = "\t" if "\t" in header else ","
+        frame = pl.read_csv(
+            metadata,
+            separator=separator,
+            infer_schema=False,
+            null_values=["", "NA", "NaN", "unknown"],
+        )
     id_column, label_column, image_type, role = aliases[dataset]
     if not {id_column, label_column}.issubset(frame.columns):
         raise ValueError(f"Adapter needs columns {id_column} and {label_column}")
@@ -132,8 +200,22 @@ def prepare(
         rows.append(
             {
                 **{f"source_{k}": v for k, v in source.items()},
+                "source_metadata_json": json.dumps(source, sort_keys=True, ensure_ascii=False),
+                "source_dataset_original": source.get("dataset"),
                 "image_id": f"{dataset}:{identifier}",
                 "dataset": dataset,
+                "source_dataset": dataset,
+                "license": {
+                    "ham10000": "CC BY-NC 4.0",
+                    "pad_ufes_20": "CC BY 4.0",
+                    "ddi": "Stanford Research Use Agreement",
+                }.get(dataset),
+                "usage_status": "reviewed"
+                if dataset in {"ham10000", "pad_ufes_20", "ddi"}
+                else "quarantine",
+                "age": float(source["age"]) if source.get("age") is not None else None,
+                "sex": source.get("sex") or source.get("gender"),
+                "anatomical_site": source.get("localization") or source.get("region"),
                 "image_path": images.get(identifier, identifier),
                 "original_label": label,
                 "standardized_label": rule.get("standardized_label"),

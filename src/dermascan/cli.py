@@ -21,7 +21,7 @@ from dermascan.io import read_table, write_json
 from dermascan.reporting import report
 from dermascan.robustness import variants
 from dermascan.schema import validate_metadata
-from dermascan.split import freeze_split, verify_split
+from dermascan.split import approve_split, freeze_split, verify_split
 
 app = typer.Typer(help="DermaScanAI Data & Evaluation Engine", no_args_is_help=True)
 data_app = typer.Typer(help="Licences, ingestion, audit et découpage", no_args_is_help=True)
@@ -70,6 +70,43 @@ def prepare_command(
     console.print(f"{len(frame)} annotations préparées; l’audit des images reste nécessaire.")
 
 
+data_app.command("harmonize")(prepare_command)
+
+
+@data_app.command("unify")
+def unify_command(inputs: list[Path], output: Path = typer.Option(...)) -> None:
+    from dermascan.catalogue import unify
+
+    console.print_json(data=unify(inputs, output))
+
+
+@data_app.command("clean")
+def clean_command(catalogue: ExistingFile, decisions: ExistingFile, output: Path) -> None:
+    from dermascan.catalogue import apply_decisions
+
+    console.print_json(data=apply_decisions(read_table(catalogue), read_table(decisions), output))
+
+
+@data_app.command("sql-summary")
+def sql_command(catalogue: ExistingFile) -> None:
+    from dermascan.benchmark import sql_summary
+
+    console.print_json(data=sql_summary(catalogue))
+
+
+@data_app.command("track-audit")
+def track_audit_command(
+    audit_summary: ExistingFile, split_manifest: ExistingFile, directory: Path, dataset_version: str
+) -> None:
+    from dermascan.tracking import track_audit
+
+    console.print(
+        track_audit(
+            read_artifact(audit_summary), read_artifact(split_manifest), directory, dataset_version
+        )
+    )
+
+
 @data_app.command("validate")
 def validate_command(metadata: ExistingFile) -> None:
     console.print(f"{len(validate_metadata(read_table(metadata)))} lignes valides.")
@@ -77,9 +114,13 @@ def validate_command(metadata: ExistingFile) -> None:
 
 @data_app.command("audit")
 def audit_command(
-    metadata: ExistingFile, image_root: Path, output: Path, hash_distance: int = 4
+    metadata: ExistingFile,
+    image_root: Path,
+    output: Path,
+    hash_distance: int = 4,
+    synthetic: bool = False,
 ) -> None:
-    result = audit(read_table(metadata), image_root, output, hash_distance)
+    result = audit(read_table(metadata), image_root, output, hash_distance, synthetic=synthetic)
     console.print(f"Audit terminé : {len(result)} lignes. Revoir les signaux dans audit.md.")
 
 
@@ -98,8 +139,40 @@ def split_command(
     validation_fraction: float = 0.15,
     test_fraction: float = 0.15,
 ) -> None:
-    manifest = freeze_split(read_table(catalogue), output, seed, validation_fraction, test_fraction)
+    manifest = freeze_split(
+        read_table(catalogue), output, seed, validation_fraction, test_fraction, candidate=True
+    )
     console.print_json(data=manifest["counts"])
+
+
+@data_app.command("approve-split")
+def approve_command(directory: Path, review: ExistingFile) -> None:
+    approve_split(directory, review)
+    console.print("Découpage figé après revue documentée de deux membres.")
+
+
+@data_app.command("acquire")
+def acquire_command(dataset: str, output: Path, dry_run: bool = False) -> None:
+    from dermascan.acquisition import acquire_public
+
+    console.print_json(data=acquire_public(dataset, output, dry_run))
+
+
+@data_app.command("import-drive")
+def drive_command(destination: Path, local_archive: Path | None = None) -> None:
+    from dermascan.acquisition import import_drive
+
+    console.print(import_drive(destination, local_archive))
+
+
+@data_app.command("inventory")
+def inventory_command(source: Path, output: Path, verify_crc: bool = False) -> None:
+    from dermascan.inventory import inventory
+
+    result = inventory(source, output, verify_crc)
+    console.print_json(
+        data={key: result[key] for key in ["file_count", "image_count", "expanded_bytes", "status"]}
+    )
 
 
 @data_app.command("verify-split")
@@ -108,13 +181,20 @@ def verify_command(directory: Path) -> None:
     console.print("Empreintes du découpage figé vérifiées.")
 
 
+@data_app.command("review-candidates")
+def review_command(candidates: ExistingFile, split_directory: Path, output: Path) -> None:
+    from dermascan.review import review_candidates
+
+    console.print_json(data=review_candidates(candidates, split_directory, output))
+
+
 @app.command("fit")
 def fit_command(
     validation: ExistingFile, predictions: ExistingFile, config: ExistingFile, output: Path
 ) -> None:
     """Fixer calibration, seuils et rejet sur validation uniquement."""
     if (validation.parent / "split_manifest.json").exists():
-        verify_split(validation.parent)
+        verify_split(validation.parent, require_frozen=True)
     settings = EvaluationConfig.model_validate_json(config.read_text(encoding="utf-8"))
     artifact = fit_artifact(read_table(validation), read_table(predictions), settings)
     if output.exists():
@@ -135,7 +215,7 @@ def evaluate_command(
 ) -> None:
     """Évaluer toutes les observations puis les acceptées au seuil fixé."""
     if (reference.parent / "split_manifest.json").exists():
-        verify_split(reference.parent)
+        verify_split(reference.parent, require_frozen=True)
     result = evaluate(read_table(reference), read_table(predictions), read_artifact(artifact))
     save_export(output, result, [reference, predictions, artifact])
     report(result, output)
@@ -201,12 +281,30 @@ def report_command(metrics: ExistingFile, output: Path) -> None:
     console.print(output)
 
 
+@app.command("benchmark")
+def benchmark_command(catalogue: ExistingFile, output: Path, repeats: int = 5) -> None:
+    from dermascan.benchmark import benchmark
+
+    console.print_json(data=benchmark(catalogue, output, repeats))
+
+
+@app.command("benchmark-audit")
+def benchmark_audit_command(
+    catalogue: ExistingFile, image_root: Path, output: Path, rows: int = 1000
+) -> None:
+    from dermascan.benchmark import benchmark_audit_cache
+
+    console.print_json(data=benchmark_audit_cache(catalogue, image_root, output, rows))
+
+
 @app.command("pipeline")
 def pipeline_command(metadata: ExistingFile, image_root: Path, output: Path) -> None:
     """Auditer puis figer le découpage des métadonnées harmonisées."""
     catalogue = audit(read_table(metadata), image_root, output / "audit")
-    freeze_split(catalogue, output / "splits")
-    console.print("Pipeline données terminé; revue croisée P2 avant entraînement P3.")
+    freeze_split(catalogue, output / "splits", candidate=True)
+    console.print(
+        "Découpage candidat produit; approbation par deux membres requise avant usage final."
+    )
 
 
 @app.command("demo")
@@ -223,5 +321,24 @@ def schema_command(output: Path) -> None:
     write_json(output, EvaluationExport.model_json_schema())
 
 
+def main() -> None:
+    import zipfile
+
+    import httpx
+    import polars as pl
+
+    try:
+        app()
+    except (
+        ValueError,
+        OSError,
+        httpx.HTTPError,
+        pl.exceptions.PolarsError,
+        zipfile.BadZipFile,
+    ) as error:
+        console.print(f"[red]Erreur :[/red] {error}")
+        raise SystemExit(2) from None
+
+
 if __name__ == "__main__":
-    app()
+    main()

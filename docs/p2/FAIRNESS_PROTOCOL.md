@@ -1,0 +1,12 @@
+# Protocole d’analyse des groupes
+
+L’objectif est une analyse descriptive et incertaine des performances, pas une preuve de discrimination ou de sécurité clinique.
+
+1. Utiliser uniquement les annotations fournies et autorisées; conserver `skin_tone_source`. Un Fitzpatrick annoté, une estimation faite par les auteurs d’un dataset et une mesure colorimétrique sont des variables distinctes. Aucun phototype ni origine ethnique n’est inféré des pixels par P2.
+2. HAM10000 v4 n’a pas de phototype dans ses métadonnées acquises. Les 10 015 valeurs sont null. Une analyse d’équité réelle selon la teinte est donc **indisponible** à ce stade.
+3. DDI nécessite une inscription individuelle. PAD fournit un champ nommé `fitspatrick` dans sa distribution documentée; ses fichiers ne sont pas encore téléchargés ici. Ne pas annoncer leurs effectifs exploitables à partir des chiffres des publications.
+4. Fixer les paramètres sur validation interne, puis comparer dataset, type d’image et phototype annoté. Publier sensibilité, spécificité, AUC, F1, FNR/FPR, calibration, rejet, effectifs et groupes indépendants. Par défaut, moins de 20 images ou 5 groupes est signalé comme insuffisant pour une comparaison descriptive courante.
+5. Les écarts absolus max-min ont maintenant des IC bootstrap utilisant les mêmes clusters sur tous les groupes. Les groupes participants sont fixés avant les tirages et listés. Si une métrique devient indéfinie, le tirage n’est pas remplacé par zéro. Les inconnus ne sont pas traités comme un phototype.
+6. Examiner les catégories, la prévalence, les appareils, l’âge, les sites et les modes de recrutement comme facteurs de confusion. L’absence d’un écart mesurable ne prouve pas l’équité; un écart observé ne suffit pas à en déterminer la cause.
+
+Fairlearn n’est pas ajouté pour réécrire des métriques déjà explicites. Une comparaison numérique indépendante via Fairlearn peut être étudiée si P3 fournit des résultats réels et une question supplémentaire précise. La prédiction conforme MAPIE n’est pas implémentée; elle nécessiterait notamment un protocole de calibration et des hypothèses d’échangeabilité adaptées.

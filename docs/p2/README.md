@@ -1,95 +1,93 @@
-# P2 - Données et évaluation
+# DermaScanAI Data & Evaluation Engine — P2 0.2.0
 
-Ce module est ajouté au dépôt de l’équipe, sur `feat/p2-data-evaluation`. Les dossiers des autres pôles restent disponibles. Les dépendances P2 sont gérées séparément des anciens fichiers requirements.
+Le moteur P2 reprend la branche `feat/p2-data-evaluation`, sans remplacer les pôles P3/P4/P5. **HAM10000 v4.0 a été téléchargé, vérifié et audité : 10 015 images lisibles, 7 470 lésions, deux groupes de doublons exacts.** Le découpage réel reste candidat : des similarités inter-partitions demandent une décision de l’équipe. Aucun résultat de modèle officiel n’est disponible.
 
-## Installation Windows et Linux
+Le [bilan d’exécution](PROGRESS.md) et la [traçabilité des exigences](REQUIREMENTS_TRACEABILITY.md) distinguent preuves réelles, tests synthétiques, fonctionnalités partielles et blocages.
 
-Installer uv à partir de https://docs.astral.sh/uv/getting-started/installation/, puis, à la racine du dépôt :
+## Installation
 
-```bash
-uv sync --frozen --group dev --extra dashboard --extra tracking
-uv run dermascan --help
-uv run pytest
-uv run ruff check .
-uv run mypy
+Installer [uv](https://docs.astral.sh/uv/getting-started/installation/), puis depuis la racine du dépôt :
+
+```powershell
+powershell -File scripts/setup.ps1
+uv run --frozen dermascan --help
+uv run --frozen pytest
 ```
 
-Python 3.12 est demandé par `.python-version`. uv peut l’installer si nécessaire. Les versions exactes, y compris les extensions optionnelles, sont dans `uv.lock`. Aucun compte payant nécessaire.
-
-## Démonstration complète
+Linux : `sh scripts/setup.sh`. Installation manuelle équivalente :
 
 ```bash
-uv run dermascan demo
-uv run streamlit run dashboard/app.py
+uv sync --frozen --group dev --extra acquisition --extra analytics --extra dashboard --extra tracking
+uv run --frozen ruff check .
+uv run --frozen ruff format --check .
+uv run --frozen mypy
 ```
 
-Ouvrir `reports/synthetic-demo/evaluation/evaluation.html`. Ce parcours génère 120 images aléatoires, un audit, un découpage, des prédictions synthétiques, une calibration, des IC groupés et un rapport interactif autonome hors ligne. **Aucun de ces chiffres ne mesure M0, M1, M2 ou M3.** Le paramètre `synthetic=true` est présent dans les exports et une bannière apparaît dans le dashboard.
+Python 3.12 et les versions exactes sont figés dans `.python-version` et `uv.lock`. L’installation et les tests ont été exécutés sur Windows, y compris dans un second environnement vierge. Linux et Docker restent à valider sur la machine cible.
 
-## Données réelles
+## Données réelles et pipeline
 
-1. Consulter `configs/datasets.yaml` et [la fiche des données](../donnees.md). Enregistrer la version, les termes et les empreintes des fichiers réellement acquis. Un effectif annoncé n’est pas un effectif exploitable.
-2. HAM10000 : acquisition manuelle depuis Dataverse, après vérification des termes. PAD : téléchargement depuis Mendeley. DDI : inscription individuelle, aucune copie commune; clarifier les transformations. ISIC : licence et attribution par image et contrôle des chevauchements. SCIN est optionnel.
-3. Garder les images dans `data/raw/` et les métadonnées dans `data/metadata/`, ignorés par Git. Ne pas utiliser un Drive d’équipe pour DDI.
+Consulter le [catalogue](DATASET_CATALOG.md), les [licences](DATA_LICENSES.md) et le [protocole de qualité](DATA_QUALITY.md). Images, archives, métadonnées et rapports privés sont ignorés par Git.
 
 ```bash
-uv run dermascan data registry
-uv run dermascan data prepare ham10000 data/metadata/HAM10000_metadata.csv data/raw/ham10000 data/metadata/ham.parquet
-uv run dermascan data validate data/metadata/ham.parquet
-uv run dermascan data audit data/metadata/ham.parquet data/raw/ham10000 data/audit/ham
-uv run dermascan data deduplicate data/audit/ham/catalogue.parquet data/audit/ham/candidates.json
-uv run dermascan data split data/audit/ham/catalogue.parquet data/splits/ham-v1
-uv run dermascan data verify-split data/splits/ham-v1
+uv run --frozen dermascan data acquire ham10000 data/acquired/ham10000 --dry-run
+uv run --frozen dermascan data acquire ham10000 data/acquired/ham10000
+uv run --frozen dermascan data extract data/acquired/ham10000/HAM10000_images_part_1.zip data/raw/ham10000/part1
+uv run --frozen dermascan data extract data/acquired/ham10000/HAM10000_images_part_2.zip data/raw/ham10000/part2
+uv run --frozen dermascan data prepare ham10000 data/acquired/ham10000/HAM10000_metadata.tab data/raw/ham10000 data/metadata/ham10000-v4.parquet
+uv run --frozen dermascan pipeline data/metadata/ham10000-v4.parquet data/raw/ham10000 reports/local-ham-candidate
 ```
 
-Les mêmes adaptateurs sont disponibles pour `pad_ufes_20`, `ddi`, `isic`, `scin`. Les colonnes source sont préservées sous `source_*`. Le schéma de chaque distribution doit être contrôlé : les exports ISIC/SCIN nécessitent les colonnes attendues indiquées dans `ingestion.py`; aucun adaptateur ne devine un schéma inconnu.
+Le `.tab` acquis contient le CSV original Dataverse; le séparateur est détecté. L’acquisition conserve le digest MD5 de la source et calcule un SHA-256 local. Elle ne prétend pas que Dataverse fournit ce SHA-256. Les fichiers complets et conformes ne sont pas téléchargés de nouveau; les extractions vérifient chemins, CRC et empreintes sans modifier les archives.
 
-Le téléchargement générique (`data download --help`) exige HTTPS, un SHA-256 officiel et `--license-reviewed`. Il reprend avec ETag/If-Range et contrôle l’empreinte finale. Il ne contourne aucun portail. Si la source ne publie pas de SHA-256, utiliser l’acquisition manuelle puis conserver une empreinte calculée localement; celle-ci n’est pas une preuve d’authenticité fournie par la source. `data extract` accepte ZIP après contrôle des chemins, des liens et de la taille décompressée.
+Avec DVC, installer explicitement l’extension : `powershell -File scripts/setup.ps1 -Versioning` (Linux : `sh scripts/setup.sh --versioning`), puis `powershell -File scripts/run-pipeline.ps1 -Acquire` (Linux : `sh scripts/run-pipeline.sh --acquire`). Le pipeline réel prepare → audit → candidat a été exécuté, puis une seconde exécution a ignoré les trois étapes inchangées. Aucun remote DVC n’est configuré. Consulter la [revue de sécurité](SECURITY_REVIEW.md) avant l’extension DVC : un avis non corrigé affecte sa dépendance diskcache; elle est absente de l’installation par défaut.
 
-## Revue de l’audit
+**Ne pas approuver le candidat HAM actuel avant revue des similarités.** SHA-256, patient, lésion, groupe de doublons confirmé et parent d’augmentation sont regroupés transitivement. Les identifiants patient sont absents de HAM : ce contrôle ne garantit pas l’indépendance entre patients inconnus. Le registre de décisions conserve exclusion, justification, relecteur et date; aucun original n’est supprimé. Voir `data clean --help`, `data review-candidates --help` et `data approve-split --help`. Un nettoyage impose une nouvelle version candidate; un test utilisé ne doit pas être remanié pour améliorer un score.
 
-Les images illisibles/manquantes sont conservées dans le rapport. Les signaux automatiques (flou, luminosité, contraste, bordures, exposition) ne prouvent pas la qualité clinique. Cheveux, marqueurs et autres artefacts doivent être revus manuellement. Aucun fichier n’est supprimé. La similarité perceptuelle ne crée pas automatiquement un groupe.
+## Archive Drive et autres sources
 
-Pour une décision de nettoyage, conserver un fichier local avec `image_id`, `decision`, `reason`, `reviewer`, `date`. Produire ensuite un catalogue explicitement filtré. Ajouter `duplicate_group` pour les doublons perceptuels confirmés et relancer le découpage dans une nouvelle version. Une revue de quelques candidats n’établit pas l’absence de tous les doublons.
-
-Le catalogue d’audit doit être lisible et avoir un SHA-256 pour chaque ligne avant découpage. Patient, lésion, SHA-256 et groupe de doublons confirmé sont réunis transitivement. Les identifiants patient/lésion sont propres à leur dataset; les liens documentés entre datasets doivent être renseignés via `duplicate_group`. Les données externes ne sont jamais découpées en train/validation. Tout chevauchement connu avec les données internes bloque le découpage. Les proportions 70/15/15 sont approximatives au niveau image, car les groupes sont indivisibles. Les classes rares absentes d’un ensemble sont signalées.
-
-## Évaluation réelle et interface P3
-
-Faire approuver par P3 la liste des classes et l’endpoint binaire. Fournir à `data prepare --mapping` un YAML contenant `reviewed_by`, `endpoint` et `labels` (voir CONTRACTS.md). Aucune catégorie médicale ambiguë n’est mappée automatiquement. Un mapping partiel peut servir à l’audit, mais l’évaluation exige des labels valides pour toutes les images du lot explicitement retenu.
-
-Créer un JSON de configuration suivant `EvaluationConfig` dans `src/dermascan/evaluation.py`. La démonstration génère un exemple concret dans `reports/synthetic-demo/config.json`; remplacer toutes les valeurs synthétiques et consigner le choix de l’endpoint.
+`raw.zip` est identifié auprès de Drive (7 250 511 955 octets), mais n’a **pas** été transféré ni inspecté : limite du connecteur 256 MiB, lien gdown inaccessible et navigateur de tâche non connecté. Son contenu et sa licence restent inconnus. Après téléchargement par votre client Drive authentifié :
 
 ```bash
-uv run dermascan fit data/splits/ham-v1/validation.parquet data/predictions/M1-validation.parquet configs/M1.json data/artifacts/M1-v1.json
-uv run dermascan evaluate data/splits/ham-v1/test.parquet data/predictions/M1-test.parquet data/artifacts/M1-v1.json reports/M1/ham-v1 --mlflow-directory mlruns
-uv run dermascan calibration reports/M1/ham-v1/metrics.json reports/M1/calibration.json
-uv run dermascan fairness reports/M1/ham-v1/metrics.json reports/M1/fairness.json
-uv run dermascan report reports/M1/ham-v1/metrics.json reports/M1/report
+uv run --frozen dermascan data import-drive data/acquired/drive/raw.zip --local-archive CHEMIN_LOCAL_RAW_ZIP
+uv run --frozen dermascan data inventory data/acquired/drive/raw.zip reports/audit/drive --verify-crc
 ```
 
-`fit` fixe la température, le seuil à spécificité cible, le seuil à sensibilité cible et le seuil de rejet sur validation. `evaluate` ne refait aucun ajustement sur test. Les IC conditionnent sur ces paramètres fixés; ils n’incluent pas l’incertitude de leur sélection. Les performances sont calculées sur toutes les observations puis sur les acceptées. Une métrique non définie est `null`, jamais remplacée arbitrairement par zéro.
+Le SHA-256 attendu est documenté dans [REPRODUCIBILITY.md](REPRODUCIBILITY.md). L’import préserve l’original et maintient la quarantaine jusqu’à vérification de provenance et des droits. L’inventaire automatisé ne remplace pas la lecture visuelle intégrale des PDF et tableaux.
 
-Réévaluer M0/M1/M2/M3 sur les mêmes fichiers de test et le même ordre de classes. La comparaison appariée de fichiers de prédictions utilise `compare --help` et refuse un ensemble d’IDs différent. Elle rapporte les différences d’AUROC, AUPRC et Brier des probabilités brutes, avec bootstrap groupé; ce n’est pas un test de supériorité clinique. Les données externes utilisent l’artefact de validation interne figé; ne pas le recalibrer sur PAD ou DDI avant l’évaluation externe annoncée.
+PAD-UFES-20 : licence vérifiée, téléchargement bloqué par HTTP 403. DDI : autorisation individuelle nécessaire, aucun accord accepté pour un membre. ISIC collection 66 : métadonnées acquises, **100 % des 10 015 IDs recouvrent HAM**, donc aucune validation externe indépendante. Les adaptateurs PAD/DDI sont testés sur fixtures, pas sur leurs distributions réelles. SCIN/ISIC nécessitent la validation du schéma et des droits; aucune provenance n’est déduite d’un nom de dossier.
 
-## Robustesse et exploration optionnelle
+## Évaluation et échanges avec l’équipe
 
-`robustness --help` génère cinq variantes techniques après validation explicite du protocole et de la licence. DDI est bloqué dans ce module. P3 doit refaire l’inférence sur les variantes, conserver les IDs de référence, puis P2 peut utiliser `compare`. Le module ne prétend pas faire tourner un modèle non livré ni préserver automatiquement une vérité clinique sous transformation.
-
-FiftyOne peut être installé avec `uv sync --extra explorer` pour la revue locale des candidats. L’export des candidats et le catalogue contiennent les informations nécessaires à cette revue; une intégration graphique FiftyOne n’est pas implémentée. Fairlearn, MAPIE, Cleanlab, DuckDB, Hydra et Quarto ne sont pas ajoutés sans besoin démontré : les fonctions actuelles ont une implémentation explicite plus légère. Cela ne remplace pas une procédure conforme ou une expertise clinique.
-
-## Versionnement, confidentialité et Docker
-
-Les manifestes SHA-256 et le refus d’écraser un découpage figé sont actifs. DVC est optionnel : `uv sync --extra versioning`, puis `uv run dvc init`, et `uv run dvc repro` lorsque les entrées de `dvc.yaml` existent. Aucun stockage distant n’est configuré; ne pas lancer de transfert de données sans autorisation et vérification des licences. Le pipeline DVC n’est pas une preuve d’acquisition réelle.
-
-MLflow est local et enregistre uniquement des agrégats, hashes, paramètres et versions. Les fichiers d’erreurs et identités de validation restent locaux. Pour P4/P5, utiliser `performance_public.json` et les figures HTML, pas l’artefact privé de validation. Les fichiers d’audit contiennent des métadonnées et doivent rester dans `data/` ou `reports/`, tous deux ignorés.
+P3 doit approuver les classes, l’endpoint binaire, le mapping médical, les exclusions et la provenance du préentraînement. Aucun label de risque réel n’a été inventé. Consulter [CONTRACTS.md](CONTRACTS.md), [INTEGRATION_P3.md](INTEGRATION_P3.md), [INTEGRATION_P4.md](INTEGRATION_P4.md) et [INTEGRATION_P5.md](INTEGRATION_P5.md).
 
 ```bash
-docker build -f Dockerfile.p2 -t dermascan-p2 .
-docker run --rm -p 8501:8501 dermascan-p2
+uv run --frozen dermascan fit data/splits/APPROVED/validation.parquet data/predictions/M1-validation.parquet configs/M1.json data/artifacts/M1-v1.json
+uv run --frozen dermascan evaluate data/splits/APPROVED/test.parquet data/predictions/M1-test.parquet data/artifacts/M1-v1.json reports/M1/ham-v1 --mlflow-directory mlruns
 ```
 
-Sans volume de rapports, le dashboard affiche « Non évalué ». Les commandes Docker et DVC doivent être validées sur la machine cible; elles ne prouvent pas une exécution déjà réalisée.
+Créer la configuration selon `EvaluationConfig`. `fit` apprend température, seuils et rejet sur validation; `evaluate` conserve ces paramètres sur test/externe. Les manifestes voisins sont vérifiés et les candidats refusés. Les IC groupés conditionnent sur les paramètres de validation; les métriques indéfinies restent null. Voir le [protocole d’évaluation](EVALUATION_PROTOCOL.md) et le [protocole d’équité](FAIRNESS_PROTOCOL.md). HAM n’a aucune annotation de phototype : aucune performance par phototype n’y est revendiquée.
 
-## Vérification croisée avant résultats officiels
+Les exports P4/P5 contiennent des agrégats autorisés; les listes d’erreurs et identités restent locales. Les expériences MLflow sont locales. Le run réel existant porte sur l’audit de données, pas sur des performances de modèles. Le module de robustesse crée des variantes pour ré-inférence P3 après revue des droits; DDI y est bloqué.
 
-P2-A livre audit/découpage et P2-B vérifie les empreintes, les identités et les exclusions. P2-B produit l’évaluation, puis P2-A recalcule les métriques et P1 relit les limites. P3 documente les données de préentraînement et leurs chevauchements possibles. Aucun résultat clinique n’est considéré validé sans cette revue.
+## Dashboard et démonstration
+
+```bash
+uv run --frozen streamlit run dashboard/app.py --server.address 127.0.0.1 --browser.gatherUsageStats false
+uv run --frozen dermascan demo
+```
+
+Ouvrir `http://127.0.0.1:8501`. Les 12 vues disposent d’un espace réel et d’un espace synthétique explicites. Les vues de données fonctionnent avant la livraison des modèles; les vues de modèles affichent « Non évalué » si aucune preuve correspondante n’existe. Le visualiseur local de paires ne valide ni supprime automatiquement les quasi-doublons.
+
+La démo produit 120 images aléatoires et des prédictions artificielles dans `reports/synthetic-demo`. **Ses scores ne mesurent aucun M0–M3 officiel.** Les tests AppTest couvrent les 12 vues et l’isolation des espaces. La vérification visuelle par le navigateur distant a été bloquée par l’accès à localhost; aucune capture validée n’est annoncée.
+
+## Vérification et intégration
+
+```bash
+uv run --frozen pytest --cov=dermascan --cov-report=term-missing
+uv run --frozen pytest tests/real
+```
+
+Les quatre tests réels ne téléchargent rien et sont ignorés si l’acquisition autorisée manque. Le workflow GitHub Actions Windows/Linux est fourni; aucune CI distante n’a été exécutée. Docker est configuré mais non construit ici (moteur indisponible). Pour un usage local, publier le port Docker uniquement sur `127.0.0.1`.
+
+Les droits GitHub étaient READ lors de la vérification initiale; la dernière vérification renvoie une erreur d’authentification. Aucun push, ticket distant, PR ou merge n’a été réalisé. Le ZIP et le patch livrés couvrent les changements depuis `934dd47`, sans datasets. Les [tickets locaux](TICKETS.md) décrivent les validations encore requises par les deux P2 et P1. DermaScanAI reste un prototype académique.

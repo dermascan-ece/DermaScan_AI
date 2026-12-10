@@ -93,7 +93,7 @@ uv run dermascan demo
 uv run streamlit run dashboard/app.py
 ```
 
-La démonstration utilise uniquement des données synthétiques. Les modèles M0-M3 et les jeux médicaux réels restent à acquérir/évaluer. Voir [le suivi P2](docs/p2/PROGRESS.md) et [les contrats d’échange](docs/p2/CONTRACTS.md).
+Le moteur P2 0.2.0 a acquis et audité HAM10000 : 10 015 images lisibles, 7 470 lésions. Le découpage réel reste candidat en attente de revue. Les modèles officiels M0-M3 restent à recevoir/évaluer. La commande `demo` utilise uniquement des données synthétiques. Voir [le suivi P2](docs/p2/PROGRESS.md), [les licences](docs/p2/DATA_LICENSES.md) et [les contrats d’échange](docs/p2/CONTRACTS.md).
 
 Projet en cours (cadrage). Version du cahier des charges : 0.1.
 

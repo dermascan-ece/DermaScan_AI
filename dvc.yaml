@@ -1,18 +1,36 @@
 stages:
-  audit:
-    cmd: uv run dermascan data audit data/metadata/catalogue.parquet data/raw data/audit
+  prepare_ham:
+    cmd: uv run --frozen dermascan data prepare ham10000 data/acquired/ham10000/HAM10000_metadata.tab data/raw/ham10000 data/metadata/ham10000-v4.parquet
     deps:
-      - data/metadata/catalogue.parquet
-      - data/raw
+      - data/acquired/ham10000/HAM10000_metadata.tab
+      - data/raw/ham10000
+      - src/dermascan/ingestion.py
+      - src/dermascan/schema.py
+      - src/dermascan/cli.py
+    outs:
+      - data/metadata/ham10000-v4.parquet:
+          persist: true
+  audit_ham:
+    cmd: uv run --frozen dermascan data audit data/metadata/ham10000-v4.parquet data/raw/ham10000 reports/real/ham10000-v4/audit
+    deps:
+      - data/metadata/ham10000-v4.parquet
+      - data/raw/ham10000
       - src/dermascan/data.py
       - src/dermascan/schema.py
+      - src/dermascan/io.py
+      - src/dermascan/audit_report.py
+      - src/dermascan/cli.py
+      - uv.lock
     outs:
-      - data/audit
-  split:
-    cmd: uv run dermascan data split data/audit/catalogue.parquet data/splits/v1
+      - reports/real/ham10000-v4/audit:
+          persist: true
+  propose_split:
+    cmd: uv run --frozen dermascan data split reports/real/ham10000-v4/audit/catalogue.parquet data/splits/ham10000-v4-candidate
     deps:
-      - data/audit/catalogue.parquet
+      - reports/real/ham10000-v4/audit/catalogue.parquet
       - src/dermascan/split.py
+      - src/dermascan/data.py
+      - src/dermascan/cli.py
     outs:
-      - data/splits/v1:
+      - data/splits/ham10000-v4-candidate:
           persist: true
