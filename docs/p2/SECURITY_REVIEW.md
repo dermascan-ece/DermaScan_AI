@@ -1,26 +1,25 @@
-# Revue de sécurité locale
+# Sécurité — P2 0.3.0
 
-## Corrections appliquées
+La revue du 10 décembre 2026 a consulté l’[avis GitHub officiel GHSA-w8v5-vhqr-4h9v](https://github.com/advisories/GHSA-w8v5-vhqr-4h9v) : CVE-2025-69872, diskcache <=5.6.3, sévérité modérée 5,2 (CVSS v4), aucune version corrigée annoncée. L’exploitation demande un accès en écriture au cache local, puis sa lecture par une application désérialisant du pickle. pip-audit répète deux entrées PYSEC-2026-2447 pour le même avis.
 
-- ZIP : validation de tous les membres avant écriture, refus des chemins absolus/traversants, liens et fichiers spéciaux, chiffrement, collisions de casse/Unicode, noms réservés Windows et conflits fichier/dossier. Limites de nombre et de volume décompressé; contrôle CRC en flux, SHA-256 et manifeste. Les originaux ne sont pas modifiés.
-- Refus d’écraser un fichier existant ou un reste d’extraction ambigu. Vérification des liens sur les chemins temporaires également.
-- HTTPS obligatoire, y compris les redirections; digest source et SHA-256 local distincts; récupération d’un téléchargement partiel déjà complet sans nouveau transfert.
-- Manifestes de split : liste fermée de quatre noms locaux, empreintes et recalcul des relations connues. Un manifeste ne peut pas faire lire `../fichier`.
-- Les données sans statut d’usage explicite sont en quarantaine. Les informations d’image calculées avant une corruption ne restent plus dans un nouvel audit échoué.
-- Exports publics et suivi MLflow filtrés par liste explicite de champs agrégés. L’ajout d’un champ d’erreurs ne le rend pas public automatiquement. Les images, identités par image et archives restent hors Git.
-- Aucune exécution de code découvert dans une archive. Pas de chargement automatique de poids pickle. Le sous-processus de provenance Git utilise un exécutable résolu et des arguments fixes, sans shell.
-- Aucun remote DVC, secret ou transfert de données médicales vers un service externe configuré. Le dashboard est destiné à une utilisation locale; ne pas le publier tel quel.
+## Mesure appliquée
 
-## Audit des dépendances
+DVC/diskcache sont absents de l’environnement du moteur de données 0.3.0 et de son lock principal. Le test vérifie l’absence des deux modules. DVC est déplacé dans `tools/dvc`, avec son propre pyproject/lock/environnement. Son pipeline actif traite uniquement `reports/shareable/data_summary.json` et sa copie versionnée, sans images, données par patient ou identifiants d’image. Le cache des agrégats est distinct des anciens caches. Les pipelines DVC bruts 0.2 sont archivés et ne sont plus exécutés par les scripts de données.
 
-Le scanner pip-audit a été exécuté avec un cache local autorisé. L’environnement propre P2 avec acquisition, analytics, dashboard et tracking ne signale **aucune vulnérabilité connue** dans les dépendances auditées. Le package local dermascan-p2 n’est pas une distribution PyPI : il est exclu du verdict du registre et fait l’objet de la revue de code/tests.
+Le snapshot d’agrégats a été exécuté puis ignoré à l’identique. Aucun remote, push ou téléchargement de cache n’est configuré. Un environnement virtuel sépare les dépendances, **sans constituer un confinement OS**. L’avis demeure ouvert dans cet outil optionnel; aucune alerte n’est masquée. Ne pas l’utiliser avec des caches partagés ou inconnus. Les manifestes JSON/SHA-256 du moteur assurent le versionnement réel indépendamment de DVC.
 
-L’environnement incluant DVC signale `PYSEC-2026-2447` sur `diskcache 5.6.3`, deux entrées du scanner pour le même avis. Aucune version corrigée n’est annoncée dans ce résultat. L’avis décrit l’exécution de code possible si un attaquant peut modifier un cache désérialisé par pickle. Il n’est **pas corrigé** par le projet et n’est pas masqué.
+## Vérifications
 
-DVC reste optionnel, avec cache local de confiance sous le contrôle du seul utilisateur, sans import de caches inconnus ni partage distant. Cela réduit le scénario d’exposition mais ne constitue pas un correctif de la bibliothèque. Vérifier l’avis et une éventuelle version corrigée avant utilisation dans un environnement partagé. Le cache d’audit P2, distinct, utilise SQLite et JSON plutôt que pickle.
+- `dependency-audit-v0.3-core.json` : aucune vulnérabilité connue remontée; le package local n’est pas une distribution PyPI auditable par le registre.
+- `dependency-audit-v0.3-dvc.json` : avis diskcache conservé; pas de faux verdict global vert.
+- `bandit-v0.3.json` : alertes subprocess Git B404/B603 examinées; exécutable résolu, arguments fixes, shell absent. Les assertions ne servent pas à valider les entrées de l’importateur.
+- Import : taille/digest source, CRC en flux, limites 40 Go/250 000 membres, chemins Windows/Unicode, liens et collisions contrôlés. Reprise avec journal, vérification des fichiers existants, refus d’écraser des données différentes. Archive originale jamais modifiée.
+- Exports publics et MLflow par liste de champs agrégés. Catalogues, masques, images, identités et rapports avec vignettes restent locaux.
 
-Les résultats bruts sont locaux : `reports/verification/dependency-audit.json`, `dependency-audit-core.json` et `bandit.json`. Un scanner sans alerte ne prouve pas l’absence de faille ni la confidentialité de tous les fichiers. Les métadonnées source, noms de fichiers, EXIF et documents de Drive devront être revus avant toute transmission à l’équipe ou publication.
+## Confidentialité des images
 
-## Revue Bandit
+Le scan des en-têtes EXIF des 13 592 photographies a détecté **un fichier PAD portant un tag GPSInfo**. Les coordonnées n’ont été ni lues ni exportées; la présence du tag ne prouve pas qu’elles sont renseignées. Le fichier est déjà dans la quarantaine PAD et reçoit un indicateur de revue de confidentialité. Les originaux restent intacts. Le callback d’inférence P3 reçoit une copie RGB sans métadonnées EXIF.
 
-Bandit a retourné deux alertes LOW : B404 (import subprocess) et B603 (appel subprocess) dans evaluation.py. L’appel résout Git avec shutil.which, passe les arguments constants rev-parse/HEAD et ne lance pas de shell. Aucun texte fourni par un dataset n’est interpolé. Ces alertes sont conservées dans le JSON brut; elles ne sont pas masquées par une exclusion du scanner. Le PATH et l’exécutable Git local doivent rester de confiance.
+Les identifiants PAD sont pseudonymes; les métadonnées médicales et démographiques restent sensibles même lorsqu’un dataset est public. La licence de publication ne vaut ni validation clinique ni autorisation de réidentifier une personne. Aucun PDF ni document de licence n’était présent dans raw.zip; les termes proviennent des sources externes documentées.
+
+Docker, le contrôle d’accès d’un serveur partagé et la CI distante ne sont pas déclarés validés. Le serveur Streamlit reste lié à localhost avec télémétrie désactivée. La confidentialité d’un déploiement public exigerait un travail distinct.

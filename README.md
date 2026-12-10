@@ -93,7 +93,7 @@ uv run dermascan demo
 uv run streamlit run dashboard/app.py
 ```
 
-Le moteur P2 0.2.0 a acquis et audité HAM10000 : 10 015 images lisibles, 7 470 lésions. Le découpage réel reste candidat en attente de revue. Les modèles officiels M0-M3 restent à recevoir/évaluer. La commande `demo` utilise uniquement des données synthétiques. Voir [le suivi P2](docs/p2/PROGRESS.md), [les licences](docs/p2/DATA_LICENSES.md) et [les contrats d’échange](docs/p2/CONTRACTS.md).
+Le moteur P2 0.3.0 a importe et audite raw.zip : 3 sources, 13 592 photographies lisibles et 13 571 fichiers uniques par SHA-256. Les masques restent distincts des photos. PAD demeure en quarantaine de provenance; le candidat HAM conservateur attend la revue du protocole. Les modeles officiels restent a recevoir/evaluer. Voir [le suivi P2](docs/p2/PROGRESS.md), [les licences](docs/p2/DATA_LICENSES.md) et [les contrats](docs/p2/CONTRACTS.md).
 
 Projet en cours (cadrage). Version du cahier des charges : 0.1.
 

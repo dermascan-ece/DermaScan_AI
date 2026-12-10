@@ -8,3 +8,11 @@
 6. P2 exécute fit puis evaluate. Toute nouvelle tentative motivée par les résultats du test doit être documentée; ne pas déplacer des images ou ajuster les seuils pour améliorer un chiffre.
 
 P2-A livre acquisition/audit/groupes; P2-B livre le contrat et les métriques. Les deux vérifient les hashes avant transmission. Aucun accès aux poids ni entraînement M0–M3 n’a été effectué dans cette phase.
+
+## Contrat supplémentaire 0.3.0
+
+`dermascan.p3_export.export_predictions(reference, image_root, predict_batch, classes, output, batch_size=32)` est un exporteur générique testé. Le callback reçoit une liste de PIL RGB sans EXIF et doit retourner un tableau NumPy [N, C] de probabilités dans l’ordre explicite des classes. Aucun redimensionnement, normalisation ou conversion de logits n’est supposé. Les sorties partielles, invalides, manquantes ou avec des probabilités ne sommant pas à un sont refusées avant écriture du fichier final.
+
+Étapes pédagogiques : vérifier le manifeste candidat et attendre l’approbation du protocole; définir le mapping avec l’équipe; entraîner uniquement sur train; choisir/calibrer sur validation; créer le callback du modèle; exporter validation puis test; utiliser fit/evaluate. Pour PyTorch, placer eval() et inference_mode() dans le callback; pour ONNX, fournir une session et le prétraitement approuvé. Ces recettes n’ont pas été exécutées avec des poids officiels. Elles ne constituent pas une conversion ONNX testée ni un remplacement du travail P3.
+
+Les contraintes `split_constraint_group` du candidat 0.3 relient provisoirement les candidats pHash, sans les qualifier de même lésion. HAM n’a pas d’ID patient. ISIC 2016 reste externe, avec identités patient/lésion inconnues; ses trois doublons exacts entre partitions source sont consignés. PAD et les masques restent en quarantaine. Le modèle technique optionnel P2_SMOKE_TEST_BASELINE n’a pas été entraîné : il ne doit pas anticiper une approbation de protocole encore absente.

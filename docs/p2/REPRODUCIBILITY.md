@@ -1,61 +1,25 @@
-# Reproduire les exécutions
+# Reproduction — P2 0.3.0
 
 Depuis la racine du dépôt, après installation de uv :
 
 ```powershell
 powershell -File scripts/setup.ps1
-powershell -File scripts/run-pipeline.ps1 -Acquire
+uv run --frozen dermascan data local-phase --archive "C:\Users\USER\Downloads\raw.zip" --pad-metadata data/acquired/pad_ufes_20/metadata-mirror.csv --expected-sha256 8add9dd8f2156aedf9b9de1d2b8afd2bdf224b20011df392c48bd6cba0c09f5d
+uv run --frozen pytest tests/p2 tests/real --cov=dermascan --cov-report=term-missing
+uv run --frozen ruff check .
+uv run --frozen ruff format --check .
+uv run --frozen mypy
+uv run --frozen streamlit run dashboard/app.py --server.address 127.0.0.1 --browser.gatherUsageStats false
 ```
 
-Linux : `sh scripts/setup.sh`, puis `sh scripts/run-pipeline.sh --acquire`. Ces scripts ont une syntaxe multiplateforme prévue; les exécutions locales de cette livraison sont Windows. Aucun changement de profil, de secret ou de partage Drive n’est effectué.
+La copie officielle HAM doit déjà être acquise/auditée, car le workflow vérifie les correspondances et la réutilise. Le miroir CSV PAD est une entrée locale facultative, conservée en quarantaine; sa source et son digest sont dans DATA_LICENSES.md. Les données ne sont pas incluses dans les ZIP. Sans archives réelles, les tests synthétiques demeurent exécutables; les tests réels sont ignorés.
 
-## Données publiques
+Pour un ZIP quelconque : `dermascan data import-local --archive CHEMIN --output NOUVEAU_DOSSIER`. Ne pas appeler le workflow de release spécifique sur un contenu inconnu. Le SHA-256 attendu est facultatif pour un import générique, mais sa valeur observée est toujours calculée et conservée. L’import ne copie pas le ZIP. Les fichiers peuvent être repris; la dernière ligne incomplète du journal est récupérée puis le fichier correspondant revalidé avant adoption. Les corruptions intérieures du journal ou les fichiers différents sont refusés.
 
-```bash
-uv run dermascan data acquire ham10000 data/acquired/ham10000 --dry-run
-uv run dermascan data acquire ham10000 data/acquired/ham10000
-uv run dermascan data extract data/acquired/ham10000/HAM10000_images_part_1.zip data/raw/ham10000/part1
-uv run dermascan data extract data/acquired/ham10000/HAM10000_images_part_2.zip data/raw/ham10000/part2
-uv run dvc repro
-```
+Chaque photo est traitée séparément; les masques sont audités hors du catalogue de classification. Les tags EXIF sont inspectés par nom, sans exporter les valeurs GPS. Les décisions de nettoyage exact produisent des vues/alias, jamais des suppressions d’originaux. Le candidat conservateur et le candidat 0.2 restent deux versions distinctes; aucun test utilisé n’a été redécoupé.
 
-Le plan sélectionne uniquement les trois fichiers d’entraînement/métadonnées de HAM v4.0, et non les jeux de test supplémentaires présents dans Dataverse. Les téléchargements existants sont vérifiés; les originaux ne sont pas écrasés s’ils divergent. La reprise utilise ETag/If-Range et contrôle le digest final; une partie déjà complète peut être validée sans réseau. Les redirections HTTP non chiffrées sont refusées.
+DVC est facultatif et séparé : `uv sync --project tools/dvc --frozen`, puis `uv run --project tools/dvc --frozen dvc repro`. Le cache local et les variables DVC_SITE_CACHE_DIR/DVC_GLOBAL_CONFIG_DIR/DVC_SYSTEM_CONFIG_DIR doivent viser des dossiers privés autorisés; désactiver la télémétrie par DVC_NO_ANALYTICS=1 et DVC_STUDIO_OFFLINE=true. Ce pipeline ne reçoit que le JSON d’agrégats. L’avis diskcache reste documenté; ne pas importer de cache inconnu.
 
-`data acquire pad_ufes_20 data/acquired/pad_ufes_20` utilise le lien et le SHA-256 retournés par l’éditeur. Il a échoué ici sur HTTP 403. Un navigateur/client autorisé peut être nécessaire sur la machine de l’utilisateur. Ne pas remplacer la source par un miroir non vérifié.
+Les exécutions de livraison sont Windows. Le parseur PowerShell a validé les scripts; Bash était bloqué par le bac à sable, donc aucun succès Linux n’est annoncé. Docker et le workflow GitHub Actions sont configurés mais non exécutés à distance. Le second environnement propre de la phase 0.2 reste une preuve historique; les tests 0.3 ont leurs propres XML, sans réutiliser artificiellement ses résultats.
 
-## Archive Drive
-
-Le connecteur authentifié connaît raw.zip, mais limite le transfert à 256 MiB. Le fichier fait 7 250 511 955 octets. gdown n’obtient pas de lien public, et le navigateur de tâche demande une connexion. Aucun accès n’a été élargi.
-
-Après téléchargement avec votre client Drive authentifié :
-
-```bash
-uv run dermascan data import-drive data/acquired/drive/raw.zip --local-archive CHEMIN_LOCAL_RAW_ZIP
-uv run dermascan data inventory data/acquired/drive/raw.zip reports/audit/drive --verify-crc
-```
-
-SHA-256 attendu retourné par Drive : `8add9dd8f2156aedf9b9de1d2b8afd2bdf224b20011df392c48bd6cba0c09f5d`.
-
-L’import garde l’original, vérifie taille/digest et marque la quarantaine logique. L’inventaire inspecte les noms avant extraction; il ne déduit ni source ni droits depuis un dossier nommé HAM/ISIC. Les petits CSV/JSON/XLSX et textes PDF sont inspectés; les scans et tableaux PDF demandent une vérification visuelle complémentaire. Les documents au-delà de 20 Mo ne sont pas présentés comme intégralement analysés par l’inventaire automatique.
-
-## Tests et vérifications
-
-```bash
-uv run pytest --cov=dermascan --cov-report=term-missing
-uv run pytest tests/real
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy
-uv run dermascan benchmark reports/real/ham10000-v4/audit/catalogue.parquet reports/benchmarks/metadata_queries.json
-uv run streamlit run dashboard/app.py --server.address 127.0.0.1 --browser.gatherUsageStats false
-```
-
-Les tests `tests/real` ne téléchargent rien et restent séparés de la CI synthétique. Ils vérifient les empreintes des acquisitions, le catalogue, les contraintes connues et le recouvrement ISIC. Les résultats de cette machine sont détaillés dans PROGRESS.md et les XML JUnit locaux.
-
-Un second environnement vierge a été créé sous work/clean-p2-env, synchronisé depuis le lock avec acquisition/analytics/dashboard/tracking; son import et sa CLI ont été vérifiés. Les dépendances DVC restent optionnelles et ont leur audit séparé. Les chronométrages ne sont pas des promesses de débit universel; les allocations tracemalloc ne sont pas la RAM native totale.
-
-Le benchmark contrôlé du cache est disponible par `dermascan benchmark-audit METADATA.parquet RACINE_IMAGES NOUVEAU_DOSSIER --rows 1000`. Il exige un nouveau dossier, vérifie les empreintes du code avant/après et l’égalité des catalogues. Les temps exploratoires issus de deux versions différentes ne sont pas utilisés pour établir un gain.
-
-DVC est facultatif : installer avec `scripts/setup.ps1 -Versioning` ou `sh scripts/setup.sh --versioning` avant les commandes dvc. L’installation par défaut omet cette extension et son risque diskcache documenté. Le second environnement propre a exécuté 93 tests puis quatre contrôles réels; voir PROGRESS.md.
-
-La tentative de contrôle syntaxique Bash a échoué avant lecture des scripts à cause des permissions du bac à sable Windows (0xC0000022). Les scripts PowerShell ont passé leur parseur; les scripts sh restent à vérifier sur Linux.
+Le rapport de reprise réelle et les captures de commandes se trouvent dans reports/verification/. Les rapports HTML de revue de paires contiennent des vignettes médicales et restent locaux. Le code et les preuves agrégées sont empaquetés séparément. SHA-256, comparaison du ZIP au commit et application du patch sur la base 934dd47 sont vérifiés dans le manifeste final.

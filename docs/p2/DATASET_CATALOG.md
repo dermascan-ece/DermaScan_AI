@@ -6,11 +6,12 @@
 |---|---:|---:|---|
 | HAM10000 v4.0 | 10 015 | 10 015 lignes, 7 470 lésions | Audit et découpage candidat; aucun modèle officiel entraîné/évalué |
 | ISIC collection 66 | 0 images supplémentaires téléchargées | 10 015 lignes | Contrôle d’IDs/licences; 10 015 IDs communs avec HAM, pas de test externe indépendant |
-| PAD-UFES-20 v1 | 0 | Inventaire public des fichiers et empreinte du ZIP | Accès aux fichiers bloqué par 403 |
+| PAD-UFES-20 v1 | 2 298 photos locales | 2 298 lignes miroir, non identiques au digest éditeur | Audit descriptif; quarantaine de provenance |
+| ISIC 2016 Part 3 | 1 279 photos locales | CSV train/test vérifiés byte-identiques aux fichiers officiels | Externe potentiel; patients/lésions inconnus, doublons source train/test signalés |
 | DDI | 0 | Description/accord publics uniquement | Inscription individuelle requise |
-| Drive raw.zip | Inconnu | Métadonnées Drive uniquement : 7 250 511 955 octets | Contenu non téléchargé, aucune hypothèse de composition validée |
+| Drive raw.zip | 13 592 photographies, dont HAM déjà acquis | 25 125 fichiers, 10 015 masques, 1 514 AppleDouble; aucun PDF | Import CRC/SHA vérifié, original préservé; 3 sources identifiées |
 
-Le catalogue machine local est `data/unified/v1/unified_catalogue.parquet`. Il contient actuellement HAM seulement. Ce catalogue est un index de provenance, pas une fusion aléatoire autorisant un nouvel entraînement. Les manifestes d’acquisition, inventaires et rapports sont exclus de Git lorsqu’ils contiennent des données par image.
+Le catalogue machine local est `data/unified/v0.3.0/unified_catalogue.parquet`. Il contient HAM, ISIC 2016 et PAD, avec statuts d’usage distincts et provenance explicite. Ce catalogue est un index de provenance, pas une fusion aléatoire autorisant un nouvel entraînement. Les manifestes d’acquisition, inventaires et rapports sont exclus de Git lorsqu’ils contiennent des données par image.
 
 ## Sources supplémentaires étudiées, non téléchargées
 

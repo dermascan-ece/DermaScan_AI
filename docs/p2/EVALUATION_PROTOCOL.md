@@ -1,10 +1,10 @@
 # Protocole d’évaluation
 
-Version 0.2, 10 décembre 2026. Aucune performance réelle M0–M3 n’a encore été calculée.
+Version 0.3, 10 décembre 2026. Aucune performance réelle M0–M3 n’a encore été calculée.
 
 ## Avant entraînement
 
-L’équipe approuve la provenance/licence, les exclusions, les liens d’augmentation et les doublons confirmés. HAM10000 v4 dispose d’un découpage **candidat** : 6 998 / 1 503 / 1 514 images, groupées sur 7 470 lésions. Les patients sont inconnus; l’indépendance au niveau patient n’est pas démontrée. Les candidats de similarité doivent être revus, notamment ceux traversant les partitions.
+L’équipe approuve la provenance/licence, les exclusions, les liens d’augmentation et les doublons confirmés. HAM10000 v4 dispose d’un découpage **candidat** : 7 078 / 1 474 / 1 463 images, groupées sur 7 470 lésions. Les patients sont inconnus; l’indépendance au niveau patient n’est pas démontrée. Les candidats de similarité doivent être revus, notamment ceux traversant les partitions.
 
 `data split` ne fige plus automatiquement un test réel. Il faut `data approve-split DOSSIER REVUE.json`, avec deux relecteurs nommés, des notes et les quatre critères : `grouping_reviewed`, `duplicates_reviewed`, `licenses_reviewed`, `external_independence_reviewed`. Aucun fichier de vraie approbation n’est fourni ni inventé. Les anciens splits de démonstration restent synthétiques.
 
@@ -37,3 +37,10 @@ Les comparaisons entre modèles réutilisent les mêmes tirages de groupes et le
 Publier les résultats complets, la couverture/rejet et les résultats conditionnels sur les acceptés. Toutes les égalités de confiance sont traitées ensemble. Le risque empirique choisi sur validation ne garantit pas un risque futur. Les IC du rejet, du risque conditionnel et de l’ECE sont également produits.
 
 PAD et DDI restent externes; pas de recalibration sur leurs tests avant l’évaluation annoncée. ISIC collection 66 est exclue comme externe indépendant : 10 015 IDs communs avec HAM, effectivement mesurés. Un modèle fondation peut avoir vu des données proches : P3 doit documenter le préentraînement; les hashes ne prouvent pas l’absence de chevauchements inconnus.
+
+
+## Précisions 0.3.0
+
+Les relations split_constraint_group sont provisoires et conservatrices, distinctes des doublons confirmés. Elles retirent les traversées pHash du candidat HAM, mais pas tous les dHash ni les inconnus patient. Le gel nécessite toujours la revue du protocole par deux P2. Les données PAD miroir et les masques sont en quarantaine. Trois paires exactes ISIC 2016 traversent les anciennes partitions source; aucune indépendance externe n’est déduite d’un nom train/test.
+
+La NLL utilise le logarithme naturel, avec plancher np.finfo(float64).eps et borne supérieure 1; une probabilité exactement 1 contribue zéro. Les comparaisons scikit-learn couvrent aussi les probabilités 0/1 et les classes déséquilibrées. Ce choix numérique est distinct d’une démonstration de calibration clinique.

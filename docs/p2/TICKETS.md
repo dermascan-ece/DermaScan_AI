@@ -22,3 +22,7 @@ Chaque ticket doit être clos sur une preuve (artefact, empreinte, commande et r
 - P2-A : résoudre l’accès PAD HTTP 403 et l’autorisation individuelle DDI, sans partage non autorisé.
 - P2/P3 : approuver les classes/risques et fournir les prédictions appariées. Les IC des écarts sont maintenant implémentés; leur interprétation réelle reste à faire.
 - P1/P2 : rétablir l’authentification GitHub et confirmer WRITE avant publication. Aucun de ces tickets n’a été créé à distance.
+
+## État après livraison 0.3.0
+
+Le ticket d’import raw.zip est réalisé (CRC/SHA, catalogue, audit, originaux intacts). Le ticket de téléchargement des images PAD est remplacé par la revue de provenance des métadonnées miroir et du tag GPS; pas besoin de retélécharger les images. Les tickets ouverts actuels et leurs dépendances figurent dans PROGRESS.md : revue du candidat/7 030 dHash, droits des masques, DDI individuel, mapping/prédictions P3, recalcul humain et publication Git autorisée. Ces tickets restent locaux.

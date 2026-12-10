@@ -22,3 +22,13 @@ FiftyOne n’est pas initialisé : sa pile et ses services ne sont pas nécessai
 Fairlearn, MAPIE, Cleanlab, TorchMetrics, Statsmodels, Albumentations, Quarto et Marimo ne sont pas des intégrations revendiquées. Les fonctions nécessaires ont des implémentations explicites et des tests; les bénéfices de ces outils restent à démontrer avec les modèles réels. Hydra peut être présent comme dépendance transitive de DVC, ce qui ne signifie pas que le projet l’utilise comme système de configuration.
 
 Docker et GitHub Actions sont configurés. Le moteur Docker était indisponible et le dépôt distant est en lecture : aucune image construite ni CI distante réussie n’est annoncée. Aucun service payant ou entraînement GPU n’est requis par P2.
+
+## Mesures et décisions 0.3.0
+
+L’import a traité 7 250 511 955 octets compressés en flux; 25 125 fichiers, 10 015 photos HAM réutilisées sans copies/liens, 13 592 photos de classification, 10 015 masques et 1 514 AppleDouble. Les métadonnées du répertoire central ZIP sont chargées, jamais l’ensemble des images.
+
+Une contrainte provisoire pHash a été préférée à un modèle d’embeddings supplémentaire pour le candidat : toutes les paires pHash signalées sont maintenues dans une partition, sans leur attribuer une identité clinique. Zéro pHash inter-partition dans cette proposition; 7 030 dHash restent ouverts. La revue HTML autonome évite un serveur FiftyOne additionnel. Aucun gain d’embeddings/FAISS ou performance clinique n’est revendiqué.
+
+DVC est retiré du moteur et déplacé dans tools/dvc avec lock séparé, limité aux agrégats. Son avis diskcache reste ouvert; cette isolation n’est pas un confinement OS. Les manifestes JSON/SHA assurent le versionnement réel des données. Voir SECURITY_REVIEW.md.
+
+L’exporteur d’inférence par callback permet à P3 d’utiliser PyTorch ou ONNX sans importer ces dépendances lourdes dans P2; seules les probabilités et leur contrat sont validés ici. La NLL utilise désormais epsilon float64, vérifiée contre scikit-learn sur déséquilibres et scores ex æquo incluant 0/1. Les anciens chronométrages ne sont pas extrapolés à cette version plus large.

@@ -1,17 +1,27 @@
-# Sources et licences
+# Données et licences — mise à jour 0.3.0
 
-Vérification du 10 décembre 2026. MIT couvre le code du projet, pas les images ni les poids.
-
-| Source | État vérifié | Conséquence |
+| Source identifiée dans raw.zip | Observations mesurées | Provenance / droits / décision |
 |---|---|---|
-| [HAM10000 Dataverse](https://doi.org/10.7910/DVN/DBW86T) | API v4.0 accessible; `termsOfUse` contient CC BY-NC 4.0; trois fichiers non restreints sélectionnés | Acquisition réelle réalisée pour recherche académique non commerciale; conserver attribution et sources |
-| [PAD-UFES-20 v1](https://data.mendeley.com/datasets/zr7vgbcyr2/1) | CC BY 4.0; API de l’éditeur donne un ZIP et son SHA-256 | Téléchargement essayé mais serveur 403; aucune image PAD locale déclarée acquise |
-| [DDI](https://ddi-dataset.github.io/) | Accord Stanford : recherche personnelle non commerciale, inscription individuelle, pas de redistribution ni lien partagé, restriction sur les dérivés | Pas d’acceptation d’accord ni téléchargement effectué; transformations bloquées dans le code |
-| [ISIC](https://www.isic-archive.com/blank-1) | Licence et attribution par image | Métadonnées de la collection 66 acquises : 10 015 lignes CC-BY-NC; aucun droit global supposé pour le reste de l’archive |
-| Drive `raw.zip` | Nom, taille et SHA-256 retournés par le connecteur; aucun contenu acquis | Provenance, licences, catégories et effectifs inconnus; quarantaine logique et inspection uniquement après acquisition |
+| HAM10000 | 10 015 photographies, 7 470 lesion_id, 10 013 SHA uniques | Octets identiques à la copie Dataverse v4.0 acquise; CC BY-NC 4.0, attribution requise. Copie déjà présente réutilisée sans nouvelle écriture |
+| ISIC 2016 Part 3 | 900 photographies source train + 379 source test; 1 275 SHA uniques | Les deux CSV sont byte-identiques aux fichiers officiels. [Site du challenge](https://challenge.isic-archive.com/data/) : CC0. Patients/lésions inconnus; trois paires exactes entre anciennes partitions, indépendance à examiner |
+| PAD-UFES-20 | 2 298 PNG; 2 283 SHA uniques | Licence officielle [CC BY 4.0](https://data.mendeley.com/datasets/zr7vgbcyr2/1). Les images locales correspondent exactement aux 2 298 noms du CSV miroir, mais aucun digest officiel par image n’a été obtenu. **Quarantaine de provenance** |
+| Masques HAM | 10 015 PNG binaires lisibles, non vides, 600 × 450; deux entièrement blancs | Les noms sont appariés à HAM; la licence des annotations de segmentation n’est pas établie par celle des photographies. Quarantaine, aucun entraînement avec ces masques |
+| AppleDouble | 1 514 fichiers techniques, dont certains suffixés jpg/png | Magic AppleDouble vérifié; pas des photographies. Les noms ISIC2018 dans ces ressources ne prouvent pas la présence d’un quatrième dataset |
 
-L’API Dataverse fournit des MD5 pour les fichiers originaux de cette version. Ils sont vérifiés après transfert HTTPS; des SHA-256 locaux sont calculés et conservés séparément. Un SHA-256 calculé localement n’est pas présenté comme une empreinte publiée par l’éditeur. Pour les métadonnées tabulaires, `format=original` est nécessaire : le fichier API peut s’appeler `.tab` tout en contenant le CSV original.
+Aucun PDF, README, contrat ou fichier de licence n’était présent dans l’archive. HAM10000_metadata, sans extension, contient un CSV et a été identifié comme tel. L’archive originale est conservée dans Downloads, SHA-256 `8add9dd8f2156aedf9b9de1d2b8afd2bdf224b20011df392c48bd6cba0c09f5d`.
 
-Attribution HAM10000 : Tschandl, Rosendahl et Kittler, *The HAM10000 dataset*, Scientific Data (2018), [publication originale](https://www.nature.com/articles/sdata2018161). ISIC 2018 : citer également Codella et al., [page officielle des données](https://challenge.isic-archive.com/data/).
+## Métadonnées PAD
 
-Un accès à Drive ne confère pas les licences de ses sous-ensembles. Une annotation de source supposée à partir d’un nom de dossier ne suffit pas. Aucune donnée médicale n’est envoyée vers un stockage distant par les scripts fournis. Le stockage DVC est local; un éventuel remote Drive doit faire l’objet d’une décision distincte de l’équipe, source par source, en excluant notamment les données non redistribuables.
+La récupération officielle du seul CSV reste HTTP 403. Une petite copie redistribuée publiquement sous les droits CC BY 4.0 a été acquise depuis [TalhaK-20, Data/metadata.csv](https://github.com/TalhaK-20/Skin-Lesion-Metadata-VS-Multimodal-DL/blob/main/Data/metadata.csv) : 307 249 octets, SHA-256 `2ebf3a473889e4c3f69a040595f22840a84f245ddf4f349d11e7e11791a83db2`.
+
+Le digest éditeur connu est `14d145235cedb022548257acb0d84dcd949e2c916f65d2baa7c38ed5339e9527` (316 209 octets). Les fichiers ne sont pas déclarés identiques. Une corroboration indépendante par l’API de métadonnées Hugging Face a été interrompue au-delà des premières pages par la limite de lecture du service (422). Aucun corpus d’images supplémentaire n’a été téléchargé. La provenance reste à examiner; les statistiques des classes/phototypes sont celles de la copie effectivement lue, pas une validation médicale du miroir.
+
+Le CSV observé comporte 1 373 patient_id, 1 641 numéros bruts lesion_id et 1 891 couples patient/lésion; 804 valeurs fitspatrick sont absentes. Le code évite de relier deux patients sur le seul numéro brut de lésion. Un tag EXIF GPSInfo a été détecté dans une photo PAD; coordonnées non lues/exportées, original préservé et photo maintenue en quarantaine.
+
+## Sources encore absentes ou étudiées
+
+DDI est absent de raw.zip. L’utilisateur doit suivre le lien officiel [AIMI depuis DDI](https://ddi-dataset.github.io/), s’inscrire individuellement, examiner et accepter lui-même l’accord. Aucun accord n’a été accepté ici. Usage de recherche non commerciale, aucune redistribution ni partage de lien; dérivés à clarifier avant transformations. Après autorisation, importer la distribution locale et vérifier le schéma par `data prepare ddi --help`; conserver l’accord et la version localement, jamais les liens personnels dans Git.
+
+ISIC collection 66 reste un recouvrement complet HAM (10 015 métadonnées); aucune seconde copie d’images nécessaire. SCIN, Fitzpatrick17k, Derm7pt, BCN20000 et SIIM-ISIC restent des sources étudiées dans DATASET_CATALOG.md; leur téléchargement n’a pas été justifié tant que les données déjà disponibles demandent encore une revue. DDI ne peut être remplacé par des phototypes estimés.
+
+Les 11 288 fichiers photographiques uniques aux droits revus ne sont pas 11 288 exemples validés pour un test clinique. La définition des classes, les exclusions, le préentraînement et le protocole doivent être revus avec P3/P1 et les deux P2.

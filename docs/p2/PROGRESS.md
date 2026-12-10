@@ -1,115 +1,98 @@
-# Bilan d’exécution P2 — 10 décembre 2026
+# Bilan d’exécution P2 0.3.0 — 10 décembre 2026
 
-Version livrée : **0.2.0**, branche locale `feat/p2-data-evaluation`, base d’intégration `934dd47`. Ce bilan remplace les états provisoires du 9 décembre. Le socle précédent comptait 39 fichiers modifiés (et non 37); les 52 tests annoncés ont été reproduits avant modification. Le travail P3/P4/P5 n’a pas été remplacé.
+Reprise du commit **428444c** sur `feat/p2-data-evaluation`. Les 93 tests de la version 0.2 ont été reproduits avant modification (19,74 s). Le travail des autres pôles n’a pas été remplacé. Cette phase passe de HAM seul à un audit local multi-sources réel, sans modèle officiel.
 
-## Résultat et progression
+## Données réellement observées
 
-| Lot | État vérifié | Limite / suite nécessaire |
+| Source | Photographies | SHA-256 uniques | Situation |
+|---|---:|---:|---|
+| HAM10000 v4.0 | 10 015 | 10 013 | Identiques à la copie officielle; droits revus |
+| ISIC 2016 Part 3 | 1 279 | 1 275 | CSV officiels vérifiés; patients/lésions inconnus |
+| PAD-UFES-20 | 2 298 | 2 283 | CSV miroir en quarantaine de provenance |
+| Total | **13 592** | **13 571** | Toutes les photographies sont lisibles |
+
+11 288 fichiers photographiques uniques ont des droits revus (HAM/ISIC). Ce nombre ne représente pas des exemples cliniquement validés ni des patients uniques. Les 2 298 photos PAD restent en quarantaine; 2 283 SHA y sont distincts. Aucune valeur manquante n’est remplacée par une annotation inventée.
+
+L’archive originale fait **7 250 511 955 octets**. Son SHA-256 a été vérifié avant et après traitement et correspond à Drive : `8add9dd8f2156aedf9b9de1d2b8afd2bdf224b20011df392c48bd6cba0c09f5d`. Environ 345,7 Go libres au départ. Le répertoire central comporte 25 142 membres, dont 25 125 fichiers. Volume décompressé annoncé : 7 263 068 651 octets. L’import complet a pris environ 151,55 s sur cette machine, dont vérifications; pas de benchmark universel ni de mesure RSS revendiqués.
+
+10 015 photos HAM ont été réutilisées par référence après contrôle d’identité des octets, sans copie ni lien. Les fichiers supplémentaires ont été extraits de manière sûre, CRC et SHA vérifiés. Le journal de reprise a été exercé sur la vraie archive. Aucun original n’a été supprimé ou modifié.
+
+Ressources distinctes : **10 015 masques de segmentation** binaires, lisibles, non vides et 600 × 450; deux entièrement blancs à revoir; **1 514 fichiers AppleDouble** identifiés par leur signature, dont des noms suffixés jpg/png; quatre autres fichiers (métadonnées et .gitkeep). Les AppleDouble ISIC2018 ne prouvent pas la présence d’un quatrième dataset. Aucun PDF, README, contrat ni licence dans raw.zip. HAM10000_metadata, sans extension, contient du CSV. Les masques restent en quarantaine de licence spécifique.
+
+Catégories HAM : nv 6 705; mel 1 113; bkl 1 099; bcc 514; akiec 327; vasc 142; df 115. ISIC source train : benign 727 / malignant 173; source test : 0.0 304 / 1.0 75. Ces encodages originaux sont préservés, pas fusionnés implicitement en une nouvelle catégorie médicale. PAD miroir : BCC 845, ACK 730, NEV 244, SEK 235, SCC 192, MEL 52.
+
+HAM : 7 470 lesion_id, aucun patient_id/phototype. ISIC CSV : patients/lésions/phototypes absents. PAD observé : 1 373 patient_id, 1 641 numéros bruts lesion_id, 1 891 couples patient/lésion; 804 phototypes absents. La logique d’identité PAD ne fusionne plus différents patients ayant le même numéro de lésion. Le Fitzpatrick fourni n’est pas assimilé à une teinte de peau mesurée; aucune estimation sur image.
+
+## Déduplication et candidat
+
+21 paires exactes : HAM 2, ISIC 4, PAD 15. Trois paires ISIC traversent les anciennes partitions officielles train/test. Aucun SHA exact inter-dataset. 22 122 paires perceptuelles non confirmées dans l’ensemble unifié; 3 883 inter-datasets, dont 7 both_hashes, 96 phash_only, 3 780 dhash_only. Aucun de ces candidats n’est supprimé ou déclaré même patient/lésion automatiquement.
+
+Les vues propres contiennent 13 571 représentants déterministes et 21 alias exacts, avec annotations complètes conservées dans le catalogue original. La pondération/déduplication à l’entraînement doit être décidée avant la release définitive.
+
+Le nouveau candidat **HAM seul** maintient ensemble toutes les paires pHash signalées via `split_constraint_group`, sans transformer ces relations en doublons confirmés. Répartition : **7 078 train / 1 474 validation / 1 463 test**, 5 097 / 1 093 / 1 093 composantes. Zéro pHash ni exact traversant les partitions; 7 030 dHash seuls restent à revoir. Les patients HAM restent inconnus. Le candidat 0.2 est conservé; aucun modèle officiel n’a utilisé les candidats, et **aucun test n’a été figé**.
+
+Le rapport HTML de revue montre les 113 paires prioritaires inter-partitions de l’ancien candidat (3 both_hashes + 110 phash_only), images et métadonnées connues, choix explicites et export JSON avec deux noms distincts. Il conserve des propositions locales; aucune décision clinique ou approbation de split n’est fabriquée. Les vignettes restent hors ZIP/Git.
+
+## Confidentialité, licences et limites d’accès
+
+Un tag EXIF GPSInfo est présent dans un fichier PAD, déjà en quarantaine. Coordonnées non lues ni exportées; les originaux restent intacts. Le callback P3 reçoit du RGB sans EXIF. La présence d’un tag n’établit pas que ses valeurs sont renseignées.
+
+Les deux CSV ISIC sont byte-identiques aux fichiers officiels. Le CSV PAD miroir contient les 2 298 IDs d’images locaux, mais diffère du digest éditeur connu; sa provenance reste à examiner. La tentative officielle demeure HTTP 403; une corroboration par un service de métadonnées a rencontré sa limite de scan, sans récupérer les images à nouveau. DDI est absent et exige une inscription/acceptation individuelle par l’utilisateur. Aucun accord n’a été accepté ici. Les sources supplémentaires sont étudiées, pas téléchargées sans justification.
+
+## Réalisation technique et vérifications
+
+| Lot | État vérifié | Suite / limite |
 |---|---|---|
-| Reprise et revue du socle | 52 tests reproduits, inventaire de 39 fichiers avec empreintes | Relecture humaine indépendante du second P2 encore attendue |
-| Acquisition HAM v4.0 | Deux ZIP et métadonnées téléchargés, MD5 source + SHA-256 local vérifiés | Respect CC BY-NC 4.0 et attribution |
-| Extraction et audit HAM | 10 015 / 10 015 images lisibles, CRC/SHA vérifiés | Lisibilité technique, aucune validation clinique |
-| Archive Drive | Métadonnées de raw.zip et SHA-256 vérifiés auprès du connecteur | 7,25 Go non transférés, contenu inconnu; import local documenté |
-| PAD / DDI | Sources et conditions étudiées, adaptateurs testés sur fixtures | PAD HTTP 403; DDI autorisation individuelle absente |
-| ISIC 66 | 10 015 métadonnées acquises, 10 015 IDs communs avec HAM | Ne constitue pas un test externe indépendant |
-| Harmonisation / catalogue global | Parquet et index unifié HAM réels, annotations originales conservées | Labels de risque / mapping clinique non approuvés |
-| Nettoyage / doublons | Registre réversible, SHA-256, pHash+dHash, visualiseur de paires | Décisions humaines sur les similarités non prises |
-| Découpage | Candidat groupé reproductible 6 998 / 1 503 / 1 514 | **Non figé**, soupçons de similarités inter-partitions à résoudre |
-| Moteur d’évaluation / calibration / IC / équité | Tests synthétiques renforcés, IC groupés et écarts appariés | Aucun modèle officiel ni vraie prédiction reçus |
-| Robustesse | Variantes et manifeste testés, DDI bloqué | Ré-inférence et revue clinique P3 nécessaires |
-| MLflow | Run d’audit HAM réel, tests d’agrégation/confidentialité | Aucun run de performance réelle M0–M3 |
-| DVC | Trois étapes réelles exécutées; seconde exécution entièrement ignorée | Pas de remote; risque transitoire diskcache non corrigé |
-| Dashboard | 12 vues AppTest, données avant modèles, isolation réel/synthétique | Contrôle visuel navigateur distant bloqué sur localhost |
-| Installation / qualité | 93 tests, 91 % couverture; second environnement 93 tests + 4 réels | Windows exécuté; Linux/Docker/CI distante non exécutés |
-| Documentation / intégration | Protocoles, traçabilité, contrats P3/P4/P5, tickets locaux, ZIP/patch | Authentification GitHub actuellement indisponible; aucun push/PR/merge |
+| Import local, reprise, CRC/SHA, sécurité ZIP | Réel + synthétique | Pas de copie du ZIP, ni de suppression brute |
+| Harmonisation et catalogue unifié | Réel, 13 592 photos | Mapping médical à approuver avec P3 |
+| Vues uniques / alias / quarantaine | Réel | Provenance PAD et masques en attente |
+| Candidat conservateur / revue | Réel et testé | Règle et cas restants à valider par deux P2 |
+| Évaluation, calibration, IC, équité, robustesse | Testé sur fixtures | Pas de prédictions officielles ni d’équité réelle annoncée |
+| Export de probabilités P3 par lots | Testé avec callback | Aucun poids torch/ONNX ou prétraitement deviné |
+| Dashboard 12 vues | AppTest, données réelles et synthétiques séparées | Pas de capture visuelle navigateur validée |
+| MLflow | Run d’audit unifié réel `b3a036bcf23e4d1f95ffaf0332df1efc` | Aucun score de modèle officiel |
+| DVC | Environnement séparé, snapshot agrégé puis skip | Avis diskcache ouvert, pas de confinement OS |
+| Sécurité core | Aucun avis connu remonté; DVC/diskcache absents | Un scanner sans alerte n’est pas une preuve d’absence de faille |
+| Tests complets | **118/118**, 51.81 s, **91.20 %** de couverture (arrondi 91 %) | 110 tests P2 + 8 contrôles réels |
+| Installation propre 0.3.0 | 116 paquets, **118/118**, 40.35 s | Windows Python 3.12.14 |
+| Ruff, format, MyPy | Réussis, 26 modules typés | MyPy non strict intégral |
+| PowerShell | Analyse syntaxique réussie | Linux/Bash non vérifiés |
+| Docker / CI distante | Configurations conservées | Moteur Docker indisponible; aucun succès distant annoncé |
+| GitHub | REST 404, WRITE non démontré | Aucun push, ticket distant, PR ou merge |
 
-Le prototype P2 n’est pas déclaré entièrement validé : la recette des données externes, le gel collectif et les évaluations scientifiques dépendent encore des accès et de P3.
+Les comparaisons avec scikit-learn couvrent classes déséquilibrées, scores ex aequo, accuracy/balanced accuracy/F1/MCC/AUC/AP/Brier/NLL. L’écart de NLL aux probabilités 0/1 a été corrigé par l’usage d’epsilon float64; le plancher est documenté. Les seuils restent sélectionnés sur validation; la spécificité obtenue accompagne la sensibilité et ses IC. Les IC groupés et écarts appariés restent conditionnels aux paramètres de validation.
 
-## Données réellement mesurées
+DVC/diskcache sont retirés de pyproject/lock/environnement principal. `tools/dvc` garde un environnement facultatif distinct et ne manipule que le résumé agrégé sans images ni IDs par image. L’avis CVE-2025-69872 / GHSA-w8v5-vhqr-4h9v / PYSEC-2026-2447 demeure sans correctif annoncé. Les manifestes JSON/SHA assurent le versionnement réel indépendamment de ce composant. Aucun cache inconnu ni remote n’a été importé.
 
-HAM10000 Dataverse v4.0, conditions `CC BY-NC 4.0` vérifiées sur l’API officielle :
+## Fichiers et commandes
 
-- 10 015 images, toutes lisibles; aucune manquante ou corrompue détectée. Toutes mesurent 600 × 450 pixels.
-- 7 470 identifiants de lésions. Aucun identifiant patient et aucun phototype annoté dans les métadonnées acquises; les valeurs restent nulles.
-- Classes source : nv 6 705; mel 1 113; bkl 1 099; bcc 514; akiec 327; vasc 142; df 115.
-- Deux groupes de doublons exacts (quatre fichiers). Ils sont regroupés et ne traversent pas les partitions candidates.
-- 17 704 paires uniques retournées par pHash/dHash, dont deux exactes et **17 702 non confirmées**. Il ne s’agit pas de 17 702 doublons établis.
-- 7 905 paires non confirmées traversent les partitions : trois « both_hashes », 110 « phash_only », 7 792 « dhash_only ». Le dHash seul produit de nombreux candidats peu spécifiques.
-- Une des trois paires prioritaires a une apparence fortement compatible avec une même acquisition malgré deux lesion_id distincts; la proposition visuelle est conservée localement, sans confirmation médicale ni changement automatique des groupes. Une autre paire porte deux labels différents; aucune équivalence médicale n’a été supposée.
-- Signaux techniques : 5 084 images sous le seuil heuristique de netteté utilisé, cinq au-dessus du seuil de luminosité 225. **Aucune exclusion automatique** ni conclusion de qualité clinique.
+Nouveaux modules : `local_import.py`, `drive_catalogue.py`, `pair_review.py`, `phase3.py`, `privacy.py`, `p3_export.py`. Modules modifiés : CLI, identités de données, calibration, métriques, version. Dashboard, scripts Windows/Linux, pyproject/lock, pipeline DVC agrégé, environnement DVC séparé et documentation actualisés. Nouveaux tests dans `test_phase3.py` et `tests/real/test_phase3_release.py`. L’inventaire machine donne les empreintes exactes des fichiers livrés.
 
-Répartition candidate : train 6 998 images / 5 228 composantes; validation 1 503 / 1 121; test 1 514 / 1 121; externe zéro. Les composantes peuvent réunir plusieurs lésions via les hashes exacts. La somme des groupes n’est donc pas nécessairement le nombre de lesion_id.
-
-Les métadonnées ISIC collection 66 contiennent 10 015 lignes et recouvrent entièrement HAM : les images n’ont pas été téléchargées une seconde fois. PAD et DDI ont zéro fichier de données acquis ici. Le nombre d’images de Drive est **inconnu**, et non zéro.
-
-## Fichiers et fonctionnalités livrés
-
-Nouveaux modules : `acquisition.py`, `inventory.py`, `catalogue.py`, `benchmark.py`, `audit_report.py`, `review.py`. Ils fournissent plans d’acquisition contrôlés, import Drive vérifié, inventaire borné, extraction sûre, catalogue global, registre de décisions, benchmark contrôlé, rapports compacts et priorisation des paires inter-partitions.
-
-Modules renforcés : `ingestion.py`, `schema.py`, `data.py`, `split.py`, `metrics.py`, `evaluation.py`, `reporting.py`, `tracking.py`, `cli.py`, `demo.py`, `__init__.py`. Le téléchargement distingue digest source et digest local; le cache revalide le contenu; les valeurs calculées périmées sont effacées après corruption; les identités d’augmentation sont liées; les usages inconnus sont en quarantaine; les exports publics utilisent une liste explicite de champs autorisés.
-
-Configuration et interface : `pyproject.toml`, `uv.lock`, `configs/datasets.yaml`, `dvc.yaml`, `dvc.lock`, `.dvc/config`, `.dvc/.gitignore`, `.dvcignore`, `.gitignore`, `.github/workflows/p2.yml`, `dashboard/app.py`, scripts setup/pipeline Windows et Linux.
-
-Tests : `tests/p2/test_phase2.py` (36 cas), `tests/p2/test_evidence.py` (5 parcours), fixtures et intégration actualisées; `tests/real/test_ham_pipeline.py` (4 contrôles locaux sans téléchargement).
-
-Documentation : README racine et P2, fiche des données, DATASET_CATALOG, DATA_LICENSES, DATA_QUALITY, EVALUATION_PROTOCOL, FAIRNESS_PROTOCOL, INTEGRATION_P3/P4/P5, TECHNICAL_DECISIONS, REPRODUCIBILITY, SECURITY_REVIEW, MODEL_OPTIONS, REQUIREMENTS_TRACEABILITY, TICKETS et ce bilan. Les contrats antérieurs restent disponibles.
-
-## Vérifications réellement exécutées
-
-| Vérification | Résultat et preuve locale |
-|---|---|
-| Reproduction du socle | 52 réussis, `reports/verification/phase2-baseline.xml` |
-| Suite finale avec couverture | **93 réussis, 55,81 s, 91 %**; `final-p2.xml`, `coverage-final.json` |
-| Second environnement vierge depuis uv.lock | **93 réussis, 28,16 s**; `clean-environment.xml` |
-| Intégration réelle dans cet environnement | **4 réussis, 6,46 s**; `real-final.xml` |
-| Ruff / format / MyPy | Réussis, MyPy 20 modules; pas de mode strict intégral revendiqué |
-| Streamlit AppTest | 12 vues synthétiques + vues de données réelles sans modèle, isolation des espaces |
-| DVC réel | `dvc-final.log`; puis `dvc-unchanged.log` : trois étapes inchangées ignorées |
-| Sécurité des dépendances core | Aucune vulnérabilité connue remontée; package local non auditable par le registre PyPI |
-| Extension DVC | Avis unique **PYSEC-2026-2447** sur diskcache 5.6.3, sans version corrigée annoncée; risque ouvert |
-| Bandit | Deux alertes de sévérité LOW, B404/B603 sur Git subprocess; arguments fixes sans shell, revue documentée |
-| Docker / CI GitHub | Configuration fournie, aucune construction ni exécution distante annoncée |
-
-Les tests synthétiques ne démontrent pas les performances médicales. Les quatre contrôles réels vérifient acquisition, catalogue, relations connues et recouvrement ISIC; ils ne constituent pas une évaluation de modèle.
-
-Commandes principales effectivement exécutées depuis la racine :
+Commandes exécutées :
 
 ```text
+python -m pytest tests/p2 --junitxml=reports/verification/phase3-baseline.xml
+python -m dermascan.cli data local-phase --archive C:/Users/USER/Downloads/raw.zip --pad-metadata data/acquired/pad_ufes_20/metadata-mirror.csv --expected-sha256 8add9dd8f2156aedf9b9de1d2b8afd2bdf224b20011df392c48bd6cba0c09f5d
 uv sync --frozen --group dev --extra acquisition --extra analytics --extra dashboard --extra tracking
-python -m dermascan.cli data acquire ham10000 data/acquired/ham10000
-python -m dermascan.cli data extract [chacun des deux ZIP] [dossier part1/part2]
-python -m dermascan.cli data prepare ham10000 data/acquired/ham10000/HAM10000_metadata.tab data/raw/ham10000 data/metadata/ham10000-v4.parquet
-python -m dermascan.cli data audit data/metadata/ham10000-v4.parquet data/raw/ham10000 reports/real/ham10000-v4/audit
-python -m dermascan.cli data split reports/real/ham10000-v4/audit/catalogue.parquet data/splits/ham10000-v4-candidate
-python -m dermascan.cli benchmark-audit data/metadata/ham10000-v4.parquet data/raw/ham10000 reports/benchmarks/controlled-cache-v1 --rows 1000
-python -m pytest tests/p2 --cov=dermascan --cov-report=json:reports/verification/coverage-final.json --junitxml=reports/verification/final-p2.xml
+uv sync --project tools/dvc --frozen
+tools/dvc/.venv/Scripts/dvc repro
+python -m pytest tests/p2 tests/real --cov=dermascan --cov-report=json:reports/verification/coverage-v0.3.0.json --junitxml=reports/verification/pytest-v0.3.0.xml
 ruff check .
 ruff format --check .
 mypy
-dvc repro
 ```
 
-Les exécutables Python, pytest, Ruff et MyPy proviennent de `.venv/Scripts/` ou du second environnement `work/clean-p2-env`. Les caches uv/DVC/pip-audit ont été placés dans l’espace de travail autorisé, sans élargir les partages. Les variantes exactes de CLI et les scripts à utiliser sont dans REPRODUCIBILITY.md. Aucun entraînement GPU officiel n’a été exécuté.
+Les en-têtes EXIF et vues finales ont aussi été traités par les fonctions Python dédiées après la première exécution réelle du workflow. Aucun recalcul de modèle ni entraînement n’a été fait. Les logs JUnit, dépendances, Bandit, DVC, hash final de l’original, métadonnées MLflow et faits de release sont dans `reports/verification/`. Le rapport de données est dans `reports/real/unified-v0.3.0/`. Les sorties par image restent hors ZIP.
 
-## Mesures de performance
+## Tâches restantes précises
 
-Benchmark contrôlé sur les mêmes 1 000 images, avec empreintes de code avant/après, même processus et même dossier : 14,00 s cache applicatif vide, 2,48 s rempli (×5,64), catalogues identiques; 1 000 décodages puis zéro. Preuve : `reports/benchmarks/controlled-cache-v1/benchmark.json`. Cache du système de fichiers non purgé, pas d’extrapolation universelle.
+1. Deux P2 : revoir les 113 cas prioritaires, les 7 030 candidats dHash traversants et les candidats inter-datasets; approuver ou remplacer la règle conservatrice. Les groupes provisoires ne constituent pas une décision médicale.
+2. P2 : valider une provenance exploitable pour les métadonnées/images PAD, traiter le tag GPS dans une copie dérivée autorisée et vérifier la licence des masques. Ne pas modifier les originaux.
+3. Utilisateurs autorisés : acquérir DDI individuellement et clarifier les droits de transformations; conserver les accès personnels hors Git.
+4. P2/P3/P1 : approuver endpoint/mapping, exclusions, pondération des alias, protocole, préentraînement et indépendance externe. HAM/ISIC sans patients ne permettent pas d’inventer des groupes.
+5. P3 : livrer les prédictions de validation/test des mêmes M0–M3 et leur provenance. Le modèle technique optionnel n’a pas été entraîné, car le protocole n’est pas approuvé; le parcours synthétique de bout en bout passe.
+6. P2/P1 : recalcul indépendant, évaluation externe/équité, rapport scientifique définitif, fiches et validation collective. Aucun AUROC 0,90 atteint ni résultat clinique n’est revendiqué.
+7. Exploitation : valider Linux/Docker/CI sur leurs environnements et rétablir les permissions GitHub avant publication d’une branche/PR en brouillon. Ne jamais fusionner main directement.
+8. Cahier des charges spécifique : le PDF fourni initialement reste vide; aucune lecture complète inventée. Les rapports PDF finaux et la conformité formelle TRIPOD+AI/CLAIM ne sont pas déclarés livrés/validés.
 
-L’observation exploratoire précédente sur 10 015 images (151,15 s puis 37,93 s) mélangeait deux versions de calcul; **elle ne constitue pas un benchmark contrôlé ni un gain causal attribuable au seul cache**.
-
-Catalogue réel, cinq répétitions d’une même agrégation, résultats concordants : médianes Polars eager 13,61 ms, lazy 4,75 ms, DuckDB 25,01 ms. Polars est conservé comme moteur principal. `tracemalloc` mesure les allocations Python, pas la mémoire RSS ou native totale.
-
-## Blocages et prochaines actions
-
-1. Drive : le connecteur authentifié retourne HTTP 413 au-delà de 256 MiB; gdown ne peut obtenir le fichier; le navigateur de tâche demande une connexion. Aucun contournement ni élargissement de droits. Télécharger via le client autorisé, puis utiliser import-drive/inventory; contenu, provenance, licences, PDF et données sensibles restent à examiner.
-2. PAD : plans officiels et digest disponibles mais fichiers HTTP 403. DDI : inscription et accord individuels à obtenir par chaque personne autorisée. Ces dépendances empêchent l’évaluation externe et l’équité réelle.
-3. Revue P2-A/P2-B : examiner les trois paires prioritaires inter-partitions, puis les 110 pHash et les candidats dHash selon un protocole documenté. Confirmer/exclure seulement sur preuve; produire un nouveau candidat si nécessaire. Les propositions de l’assistant ne sont pas une approbation de l’équipe.
-4. P3 : valider endpoint/mapping, exclusions, prétraitements, provenance et chevauchements du préentraînement; recevoir les prédictions de validation/test des mêmes modèles M0–M3. Aucune AUC réelle, objectif 0,90 atteint ou performance par phototype n’est annoncée.
-5. P2/P1 : seconde lecture indépendante, recalcul officiel et recette collective; P4/P5 consomment les agrégats seulement après cette revue.
-6. Cahier des charges spécifique fourni : PDF de zéro octet. Les deux autres PDF ont été lus, mais les critères d’un document vide restent invérifiables.
-7. GitHub : READ vérifié au début; dernière requête REST renvoie 401 utilisateur / 404 dépôt. Pas d’accès WRITE démontré, donc aucun push, ticket distant, PR ou merge. ZIP et patch locaux fournis.
-8. Risques/limites : avis diskcache ouvert, absence de validation clinique des heuristiques, inventaire PDF automatique borné sans OCR complet, absence de validation visuelle navigateur et d’exécution Linux/Docker/CI distante. Voir SECURITY_REVIEW.md et REQUIREMENTS_TRACEABILITY.md.
-
-Les technologies réellement intégrées et les outils volontairement non retenus sont explicités dans TECHNICAL_DECISIONS.md. Hydra transitif ne signifie pas intégration applicative, et aucun outil non exécuté n’est présenté comme opérationnel.
-
-Contrôle de syntaxe des scripts : PowerShell validé par son parseur. Le démarrage de Bash a été refusé par le bac à sable Windows (NtCreateDirectoryObject, 0xC0000022); aucune validation de syntaxe ou d’exécution Linux n’est revendiquée.
+La [matrice de traçabilité](REQUIREMENTS_TRACEABILITY.md) distingue développement, synthétique, réel, validation scientifique définitive absente, dépendances P3 et interventions humaines. Les ZIP/patch versionnés et leurs contrôles de contenu sont fournis séparément du catalogue médical.

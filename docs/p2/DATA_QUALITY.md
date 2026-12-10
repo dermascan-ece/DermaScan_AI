@@ -21,3 +21,11 @@ Rapports locaux : `reports/real/ham10000-v4/review/`. La page Data Quality perme
 Créer CSV/Parquet avec `image_id,decision,reason,reviewer,date`, et `duplicate_group` pour `confirm_duplicate`. Les décisions possibles sont keep, exclude et confirm_duplicate. Les groupes confirmés exigent au moins deux images documentées; les images ne sont pas supprimées. `data clean` produit retained/excluded et le ledger. Les groupes existants ne sont pas remplacés silencieusement.
 
 Après décisions, générer un nouveau candidat dans un nouveau dossier, contrôler les distributions et les liens, puis faire approuver par deux membres. L’actuel candidat n’est pas prêt pour une évaluation finale tant que ces points prioritaires restent ouverts.
+
+## État 0.3.0
+
+L’audit unifié compte 13 592 photos lisibles et 21 paires exactes (HAM 2, ISIC 4, PAD 15). Les vues uniques conservent 13 571 représentants et 21 alias, sans supprimer ni fusionner leurs annotations. Trois paires ISIC traversent les anciennes partitions source. Aucun exact inter-dataset, 3 883 candidats de similarité inter-datasets encore non confirmés.
+
+10 015 masques binaires non vides et 1 514 AppleDouble sont exclus du compte des photographies; deux masques entièrement blancs demandent revue, sans retrait automatique. Les masques restent en quarantaine faute de licence spécifique vérifiée. Le tag GPSInfo d’un PAD n’a pas donné lieu à lecture des coordonnées; quarantaine et indicateur de revue.
+
+Le candidat conservateur HAM conserve les 10 015 IDs pour la traçabilité et regroupe les copies exactes. L’utilisation éventuelle de la vue dédupliquée et les conséquences de pondération à l’entraînement devront être approuvées par P2/P3 avant une nouvelle version définitive; aucun modèle officiel n’a utilisé les candidats actuels.

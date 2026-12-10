@@ -1,18 +1,18 @@
-# Jeux de données — vérification du 10 décembre 2026
+# Données — P2 0.3.0, 10 décembre 2026
 
-Les effectifs mesurés sont séparés des effectifs annoncés par les publications. Aucun jeu médical n’est inclus dans Git. Voir le [catalogue détaillé](p2/DATASET_CATALOG.md), les [licences](p2/DATA_LICENSES.md) et le [guide P2](p2/README.md).
+Le [catalogue](p2/DATASET_CATALOG.md), les [licences](p2/DATA_LICENSES.md) et le [bilan](p2/PROGRESS.md) distinguent disponibilités mesurées, provenance et validation scientifique.
 
-| Source | Disponibilité locale vérifiée | Droits / limite |
-|---|---|---|
-| HAM10000 Dataverse v4.0 | 10 015 images acquises, toutes lisibles; 7 470 lésions; deux groupes de doublons exacts | CC BY-NC 4.0, conditions vérifiées sur l’API officielle; attribution et usage non commercial |
-| ISIC collection 66 | 10 015 lignes de métadonnées, toutes recouvrant les IDs HAM; pas d’images supplémentaires | CC-BY-NC pour les lignes acquises; aucune indépendance externe |
-| PAD-UFES-20 v1 | Aucun fichier de données acquis; plan et licence vérifiés, transfert HTTP 403 | CC BY 4.0. Effectif publié 2 298 images : non audité ici |
-| DDI | Aucune acquisition | Accord individuel Stanford requis, restrictions de redistribution/dérivés; aucun accord accepté |
-| raw.zip Drive | Métadonnées vérifiées, 7 250 511 955 octets; contenu inconnu | Provenance et licence inconnues, quarantaine; connecteur limité à 256 MiB |
-| SCIN, Fitzpatrick17k, Derm7pt, BCN20000, SIIM-ISIC | Sources étudiées, pas de téléchargement revendiqué | Termes et bénéfices spécifiques dans le catalogue; pas de fusion automatique |
+| Source locale | Photographies | SHA uniques | Usage |
+|---|---:|---:|---|
+| HAM10000 v4.0 | 10 015 | 10 013 | Droits revus, candidats de split en attente de l’équipe |
+| ISIC 2016 Part 3 | 1 279 | 1 275 | Droits CC0 et CSV officiels vérifiés; indépendance clinique non démontrée |
+| PAD-UFES-20 | 2 298 | 2 283 | CC BY 4.0; métadonnées miroir en quarantaine de provenance |
+| Total | 13 592 | 13 571 | Aucun résultat de modèle officiel |
 
-HAM ne fournit aucun identifiant patient ni phototype dans la distribution acquise. Les regroupements utilisent les lésions et les relations connues; ils ne prouvent pas l’absence de patients partagés. Aucune teinte de peau n’est estimée à partir des images.
+Le total ne recompte pas les 10 015 copies HAM de Drive : elles sont identiques aux fichiers officiels déjà présents et ont été réutilisées. Il n’inclut pas les 10 015 masques ni les 1 514 fichiers AppleDouble. Les masques sont en quarantaine de licence spécifique. Aucun PDF ni README/licence dans l’archive.
 
-Le découpage HAM proposé compte 6 998 / 1 503 / 1 514 images en entraînement / validation / test. Il est **non figé**, en attente de revue des similarités inter-partitions, des exclusions et des classes avec P3. La présence d’une image dans un catalogue global n’autorise pas son entraînement.
+DDI est absent; accord individuel nécessaire. Les 10 015 métadonnées ISIC collection 66 recouvrent HAM et n’ajoutent aucun externe indépendant. SCIN/Fitzpatrick17k/Derm7pt/BCN/SIIM sont étudiés, pas téléchargés systématiquement.
 
-Sources officielles : [HAM10000](https://doi.org/10.7910/DVN/DBW86T), [PAD-UFES-20](https://data.mendeley.com/datasets/zr7vgbcyr2/1), [DDI](https://ddi-dataset.github.io/), [ISIC collection 66](https://api.isic-archive.com/collections/66/). Manifestes, digests et preuves d’exécution restent locaux dans `data/` et `reports/`.
+HAM ne fournit ni patient_id ni phototype. ISIC 2016 ne fournit pas d’identifiants patient/lésion dans les deux CSV. Le CSV PAD observé contient 1 373 patients, 1 641 numéros bruts de lésion, 1 891 couples patient/lésion et 804 phototypes absents. Aucune annotation n’a été estimée depuis l’apparence. Un tag GPSInfo PAD a été signalé sans lecture des coordonnées.
+
+Le candidat HAM conservateur (7 078 / 1 474 / 1 463) reste non figé, sans pHash signalé traversant les partitions; 7 030 candidats dHash seuls restent à revoir. Les contraintes provisoires ne confirment pas une même lésion et les identités patient inconnues empêchent une garantie d’indépendance à ce niveau.
