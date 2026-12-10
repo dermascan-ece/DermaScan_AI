@@ -1,0 +1,68 @@
+"""Model-independent batched probability export, without training or loading weights."""
+
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+from PIL import Image, ImageOps
+
+from dermascan.evaluation import align
+from dermascan.io import safe_path, sha256, write_json
+
+
+def export_predictions(
+    reference: pl.DataFrame,
+    image_root: Path,
+    predict_batch: Callable[[list[Image.Image]], np.ndarray],
+    classes: list[str],
+    output: Path,
+    batch_size: int = 32,
+) -> pl.DataFrame:
+    """P3 supplies preprocessing/inference and an explicit probability class order.
+
+    RGB images are detached from closed source files. No resize or normalization
+    is guessed. Invalid or partial predictions never produce a final export.
+    """
+    if batch_size < 1 or len(classes) < 2 or len(set(classes)) != len(classes):
+        raise ValueError("Positive batch size and unique class names are required")
+    if output.exists():
+        raise ValueError("Version prediction exports instead of overwriting")
+    probabilities = []
+    for batch in reference.iter_slices(batch_size):
+        images = []
+        for row in batch.to_dicts():
+            with Image.open(safe_path(image_root, row["image_path"])) as source:
+                detached = ImageOps.exif_transpose(source).convert("RGB").copy()
+                detached.getexif().clear()
+                detached.info.clear()
+                images.append(detached)
+        values = np.asarray(predict_batch(images), dtype=float)
+        if values.shape != (len(batch), len(classes)):
+            raise ValueError("Predictor returned an invalid batch shape")
+        probabilities.append(values)
+    if not probabilities:
+        raise ValueError("Cannot export predictions for an empty reference")
+    values = np.concatenate(probabilities)
+    result = pl.DataFrame(
+        {
+            "image_id": reference["image_id"],
+            **{f"prob_{name}": values[:, i] for i, name in enumerate(classes)},
+        }
+    )
+    align(reference, result, classes)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = output.with_suffix(".partial.parquet")
+    result.write_parquet(temporary)
+    temporary.replace(output)
+    write_json(
+        output.with_suffix(".provenance.json"),
+        {
+            "classes": classes,
+            "rows": len(result),
+            "prediction_sha256": sha256(output),
+            "preprocessing": "Explicitly supplied by P3 callback; no automatic medical mapping",
+            "model_provenance_required": True,
+        },
+    )
+    return result

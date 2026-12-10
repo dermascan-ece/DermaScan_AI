@@ -1,2 +1,4 @@
 [core]
     analytics = false
+[cache]
+    dir = ../.runtime/dvc-aggregate-cache

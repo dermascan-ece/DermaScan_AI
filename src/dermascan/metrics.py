@@ -105,7 +105,11 @@ def calibration_metrics(y: np.ndarray, probabilities: np.ndarray, bins: int = 10
         )
     return {
         "ece": float(ece),
-        "nll": float(-np.log(np.clip(probabilities[np.arange(len(y)), y], 1e-15, 1)).mean()),
+        "nll": float(
+            -np.log(
+                np.clip(probabilities[np.arange(len(y)), y], np.finfo(np.float64).eps, 1)
+            ).mean()
+        ),
         "multiclass_brier": float(
             np.sum((probabilities - np.eye(probabilities.shape[1])[y]) ** 2, axis=1).mean()
         ),

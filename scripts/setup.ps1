@@ -12,7 +12,7 @@ $env:DVC_SYSTEM_CONFIG_DIR = Join-Path $taskRoot '.runtime/dvc-system'
 $env:DVC_NO_ANALYTICS = '1'
 $env:DVC_STUDIO_OFFLINE = 'true'
 $taskExtras = @('--extra', 'acquisition', '--extra', 'analytics', '--extra', 'dashboard', '--extra', 'tracking')
-if ($Versioning) { $taskExtras += @('--extra', 'versioning') }
+if ($Versioning) { Write-Warning 'DVC est isole dans tools/dvc; ne pas le connecter aux images. Voir SECURITY_REVIEW.md.' }
 uv sync --frozen --group dev @taskExtras
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 uv run dermascan --help

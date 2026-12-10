@@ -175,6 +175,40 @@ def inventory_command(source: Path, output: Path, verify_crc: bool = False) -> N
     )
 
 
+@data_app.command("local-phase")
+def local_phase_command(
+    archive: Path = typer.Option(..., "--archive", exists=True, dir_okay=False, readable=True),
+    pad_metadata: Path | None = None,
+    expected_sha256: str | None = None,
+) -> None:
+    """Importer, auditer et proposer le candidat P2 0.3.0, sans entraîner de modèle."""
+    from dermascan.phase3 import run_local_phase
+
+    console.print_json(data=run_local_phase(archive, Path.cwd(), pad_metadata, expected_sha256))
+
+
+@data_app.command("import-local")
+def import_local_command(
+    archive: Path = typer.Option(..., "--archive", exists=True, dir_okay=False, readable=True),
+    output: Path = Path("data/raw/local-import"),
+    expected_sha256: str | None = None,
+    reuse_catalogue: Path | None = None,
+    reuse_root: Path = Path("data/raw/ham10000"),
+) -> None:
+    """Importer un ZIP local sans copier l’archive, avec journal de reprise et CRC."""
+    from dermascan.io import safe_path
+    from dermascan.local_import import import_local
+
+    reuse = None
+    if reuse_catalogue:
+        reuse = {
+            Path(row["image_path"]).name: safe_path(reuse_root, row["image_path"])
+            for row in read_table(reuse_catalogue).to_dicts()
+        }
+    result = import_local(archive, output, expected_sha256, reuse)
+    console.print_json(data={key: value for key, value in result.items() if key != "files"})
+
+
 @data_app.command("verify-split")
 def verify_command(directory: Path) -> None:
     verify_split(directory)

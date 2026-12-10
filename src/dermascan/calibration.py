@@ -12,13 +12,17 @@ def apply_temperature(probabilities: np.ndarray, temperature: float) -> np.ndarr
         raise ValueError("Temperature must be finite and positive")
     if temperature == 1.0:
         return probabilities.copy()
-    return softmax(np.log(np.clip(probabilities, 1e-15, 1)) / temperature, axis=1)
+    return softmax(
+        np.log(np.clip(probabilities, np.finfo(np.float64).eps, 1)) / temperature, axis=1
+    )
 
 
 def fit_temperature(y: np.ndarray, probabilities: np.ndarray) -> float:
     def objective(log_temperature: float) -> float:
         scaled = apply_temperature(probabilities, float(np.exp(log_temperature)))
-        return float(-np.log(np.clip(scaled[np.arange(len(y)), y], 1e-15, 1)).mean())
+        return float(
+            -np.log(np.clip(scaled[np.arange(len(y)), y], np.finfo(np.float64).eps, 1)).mean()
+        )
 
     result = minimize_scalar(objective, bounds=(-3, 3), method="bounded")
     if not result.success:

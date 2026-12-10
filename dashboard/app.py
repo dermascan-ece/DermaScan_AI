@@ -69,7 +69,11 @@ if path and path.is_file():
 if mode == "Démonstration synthétique":
     st.warning("DÉMONSTRATION SYNTHÉTIQUE — Ces chiffres ne sont pas des performances réelles.")
 audits = (
-    sorted(p for p in reports_root.rglob("audit.json") if matches_mode(p))
+    sorted(
+        (p for p in reports_root.rglob("audit.json") if matches_mode(p)),
+        key=lambda p: p.stat().st_mtime_ns,
+        reverse=True,
+    )
     if reports_root.is_dir()
     else []
 )
@@ -92,6 +96,10 @@ split = read_json(Path(split_choice)) if split_choice != "Aucun" else None
 if not audit and audits:
     audit_path = audits[0]
     audit = read_json(audit_path)
+if audit_path and audit_path.parent.name == "audit" and "unified-v0.3.0" in str(audit_path):
+    st.caption(
+        "Catalogue réel unifié · HAM10000 + ISIC 2016 + PAD local · masques et fichiers macOS exclus des photographies"
+    )
 if not split and splits:
     split_choice = str(splits[0])
     split = read_json(splits[0])
@@ -118,6 +126,29 @@ if page == "Overview":
         col.metric(name, "Indisponible" if value is None else str(value))
     if audit:
         st.caption(f"Audit : {audit_path} · Lisibilité technique, pas validation clinique.")
+        summary_path = audit_path.parent.parent / "data_summary.json" if audit_path else None
+        if summary_path and summary_path.is_file():
+            data_summary = read_json(summary_path)
+            st.caption(
+                f"P2 {data_summary['version']} · {data_summary['unique_readable_sha256']} fichiers photographiques uniques par SHA-256 · {data_summary['quarantined_photographs']} photographies en quarantaine"
+            )
+            st.dataframe(
+                [
+                    {
+                        "Dataset": name,
+                        "Photographies": item["photographs"],
+                        "Uniques SHA-256": item["unique_sha256"],
+                        "Licence": ", ".join(item["license"]),
+                        "Statut": json.dumps(item["usage_status"]),
+                    }
+                    for name, item in data_summary["datasets"].items()
+                ],
+                hide_index=True,
+                width="stretch",
+            )
+            st.warning(
+                "PAD : métadonnées issues d’un miroir non identique aux octets de l’éditeur, provenance à revoir. ISIC 2016 : patients/lésions inconnus. Aucun résultat de modèle officiel."
+            )
         counts = audit["distributions"]["original_label"]
         st.plotly_chart(
             go.Figure(go.Bar(x=list(counts), y=list(counts.values()))).update_layout(
@@ -172,13 +203,20 @@ elif page in ["Dataset Explorer", "Data Quality"]:
                 )
                 selected = pairs[index]
                 st.json(selected)
-                root = Path(st.text_input("Racine des images de revue", "data/raw/ham10000"))
+                root = Path(
+                    st.text_input(
+                        "Racine des images de revue",
+                        "."
+                        if audit_path and "unified-v0.3.0" in str(audit_path)
+                        else "data/raw/ham10000",
+                    )
+                )
                 catalogue = pl.read_parquet(audit_path.parent / "catalogue.parquet")
                 columns = st.columns(2)
                 for column, side in zip(columns, ["left", "right"], strict=True):
                     row = catalogue.filter(pl.col("image_id") == selected[side]).row(0, named=True)
                     if (
-                        row["dataset"] in {"ham10000", "pad_ufes_20"}
+                        row["dataset"] in {"ham10000", "pad_ufes_20", "isic2016"}
                         and row.get("license")
                         and row.get("usage_status") == "reviewed"
                     ):
@@ -194,6 +232,9 @@ elif page in ["Dataset Explorer", "Data Quality"]:
         st.json(audit["distributions"])
         if audit_path and (audit_path.parent / "catalogue.parquet").is_file():
             catalogue = pl.read_parquet(audit_path.parent / "catalogue.parquet")
+            datasets = st.multiselect("Datasets", sorted(catalogue["dataset"].unique().to_list()))
+            if datasets:
+                catalogue = catalogue.filter(pl.col("dataset").is_in(datasets))
             categories = st.multiselect(
                 "Catégories source", sorted(catalogue["original_label"].unique().to_list())
             )
@@ -227,11 +268,18 @@ elif page in ["Dataset Explorer", "Data Quality"]:
             if len(catalogue) and st.checkbox(
                 "Afficher une image HAM10000/PAD dont l’usage local est autorisé"
             ):
-                root = Path(st.text_input("Racine des images", "data/raw/ham10000"))
+                root = Path(
+                    st.text_input(
+                        "Racine des images",
+                        "."
+                        if audit_path and "unified-v0.3.0" in str(audit_path)
+                        else "data/raw/ham10000",
+                    )
+                )
                 identifier = st.selectbox("Image", catalogue["image_id"].head(500).to_list())
                 row = catalogue.filter(pl.col("image_id") == identifier).row(0, named=True)
                 if (
-                    row["dataset"] in {"ham10000", "pad_ufes_20"}
+                    row["dataset"] in {"ham10000", "pad_ufes_20", "isic2016"}
                     and row.get("license")
                     and row.get("usage_status") == "reviewed"
                 ):

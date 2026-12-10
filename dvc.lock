@@ -1,103 +1,14 @@
 schema: '2.0'
 stages:
-  prepare_ham:
-    cmd: uv run --frozen dermascan data prepare ham10000
-      data/acquired/ham10000/HAM10000_metadata.tab data/raw/ham10000
-      data/metadata/ham10000-v4.parquet
+  snapshot_public_audit:
+    cmd: python -c "from pathlib import Path; import shutil; shutil.copyfile('reports/shareable/data_summary.json', 'reports/shareable/data_summary.versioned.json')"
     deps:
-    - path: data/acquired/ham10000/HAM10000_metadata.tab
+    - path: reports/shareable/data_summary.json
       hash: md5
-      md5: 8f85fb1aa29d80a2797247e434deb79d
-      size: 690218
-    - path: data/raw/ham10000
-      hash: md5
-      md5: 49f9e764fed67ab0f02a7c3056886f0b.dir
-      size: 2771798198
-      nfiles: 10017
-    - path: src/dermascan/cli.py
-      hash: md5
-      md5: fef704484f0e36d98d012635b35b2ca7
-      size: 11145
-    - path: src/dermascan/ingestion.py
-      hash: md5
-      md5: d617352c6301a00c59edb173d4acc1dc
-      size: 10276
-    - path: src/dermascan/schema.py
-      hash: md5
-      md5: c07de9240a4dbf9925e07f18ae5fc6f0
-      size: 2565
+      md5: ba5fec8c99d308fd49c2689cadbd79c3
+      size: 2952
     outs:
-    - path: data/metadata/ham10000-v4.parquet
+    - path: reports/shareable/data_summary.versioned.json
       hash: md5
-      md5: 5b8fc6e3415dbf5d6405f1ef08651569
-      size: 307697
-  audit_ham:
-    cmd: uv run --frozen dermascan data audit data/metadata/ham10000-v4.parquet
-      data/raw/ham10000 reports/real/ham10000-v4/audit
-    deps:
-    - path: data/metadata/ham10000-v4.parquet
-      hash: md5
-      md5: 5b8fc6e3415dbf5d6405f1ef08651569
-      size: 307697
-    - path: data/raw/ham10000
-      hash: md5
-      md5: 49f9e764fed67ab0f02a7c3056886f0b.dir
-      size: 2771798198
-      nfiles: 10017
-    - path: src/dermascan/audit_report.py
-      hash: md5
-      md5: 3f2db87197963025e6f7edb6fbb3a6ea
-      size: 3020
-    - path: src/dermascan/cli.py
-      hash: md5
-      md5: fef704484f0e36d98d012635b35b2ca7
-      size: 11145
-    - path: src/dermascan/data.py
-      hash: md5
-      md5: 99aa3779aa682536f19ef026401f6607
-      size: 14043
-    - path: src/dermascan/io.py
-      hash: md5
-      md5: 494a1160003824cedf9b675579c221f0
-      size: 1504
-    - path: src/dermascan/schema.py
-      hash: md5
-      md5: c07de9240a4dbf9925e07f18ae5fc6f0
-      size: 2565
-    - path: uv.lock
-      hash: md5
-      md5: d496eb637bc377391b9811fe61f86546
-      size: 917279
-    outs:
-    - path: reports/real/ham10000-v4/audit
-      hash: md5
-      md5: 8daff32ce79b4849375618448715dbdc.dir
-      size: 23070652
-      nfiles: 9
-  propose_split:
-    cmd: uv run --frozen dermascan data split
-      reports/real/ham10000-v4/audit/catalogue.parquet
-      data/splits/ham10000-v4-candidate
-    deps:
-    - path: reports/real/ham10000-v4/audit/catalogue.parquet
-      hash: md5
-      md5: a535239f56891b0579d8c085ba4ec4af
-      size: 1118088
-    - path: src/dermascan/cli.py
-      hash: md5
-      md5: fef704484f0e36d98d012635b35b2ca7
-      size: 11145
-    - path: src/dermascan/data.py
-      hash: md5
-      md5: 99aa3779aa682536f19ef026401f6607
-      size: 14043
-    - path: src/dermascan/split.py
-      hash: md5
-      md5: a45edba86e778fdf90de08111637fc5d
-      size: 9134
-    outs:
-    - path: data/splits/ham10000-v4-candidate
-      hash: md5
-      md5: 5614832168aa5aaa4ca78dc6290c49fc.dir
-      size: 1213058
-      nfiles: 6
+      md5: ba5fec8c99d308fd49c2689cadbd79c3
+      size: 2952

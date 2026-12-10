@@ -342,16 +342,29 @@ def identity_groups(frame: pl.DataFrame) -> list[str]:
             "image_hash",
             "duplicate_group",
             "augmentation_parent_id",
+            "split_constraint_group",
         ]:
             value = row.get(field)
             if value is None or str(value).strip() == "":
                 continue
             # Hashes and human-reviewed duplicate groups cross dataset boundaries.
-            key = (
+            key: tuple[str, ...] = (
                 (field, str(value))
-                if field in {"image_hash", "duplicate_group", "augmentation_parent_id"}
+                if field
+                in {
+                    "image_hash",
+                    "duplicate_group",
+                    "augmentation_parent_id",
+                    "split_constraint_group",
+                }
                 else (field, row["dataset"], str(value))
             )
+            if field == "lesion_id" and row["dataset"] == "pad_ufes_20":
+                # PAD reuses lesion numbers across patients. Preserve raw IDs,
+                # but never infer a shared lesion from the number alone.
+                if not row.get("patient_id"):
+                    continue
+                key = (field, row["dataset"], str(row["patient_id"]), str(value))
             if key in seen:
                 parent[find(index)] = find(seen[key])
             else:
