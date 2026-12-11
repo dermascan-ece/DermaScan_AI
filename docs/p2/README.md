@@ -1,6 +1,6 @@
-# P2 Données et évaluation — DermaScanAI 0.5.0
+# P2 Données et évaluation — DermaScanAI 0.6.0
 
-Commencer par [le démarrage Windows](QUICKSTART_V05.md), [l'avancement vérifié](PROGRESS.md), [le rapport](REPORT_V05.md) et [les corrections d'audit](../../AUDIT_CORRECTIONS.md). Le code prépare les revues et l'intégration; le test médical reste non gelé et les modèles officiels non évalués.
+Commencer par [le lancement Windows](../../GUIDE_LANCEMENT_WINDOWS.md), [l'avancement vérifié](PROGRESS.md), [le rapport](REPORT_V06.md), [le second audit](../../AUDIT_CORRECTIONS_V2.md), [la revue](../../GUIDE_REVUE_HUMAINE.md) et [la soutenance](../../GUIDE_SOUTENANCE_P2.md). Le test médical reste non gelé et les modèles officiels non évalués.
 
 ```powershell
 .\scripts\setup.ps1

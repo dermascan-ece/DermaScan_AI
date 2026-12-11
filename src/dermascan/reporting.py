@@ -35,13 +35,18 @@ def report(result: dict[str, Any], output: Path) -> None:
         interval = result["confidence_intervals"].get(key, {})
         display = f"{value:.4f}" if value is not None else "Indéfinie"
         low, high = interval.get("lower"), interval.get("upper")
-        ci = f"[{low:.4f}, {high:.4f}]" if low is not None else "Indisponible"
+        ci = (
+            f"[{low:.4f}, {high:.4f}]"
+            if low is not None
+            else "Indisponible : " + interval.get("status", "non estimable")
+        )
         lines.append(f"| {key} | {display} | {ci} |")
     lines += [
         "",
         f"Effectif complet : {result['metrics']['n']}; couverture : {result['coverage']:.2%}; taux de rejet : {result['rejection_rate']:.2%}.",
         "",
         "Les performances complètes restent la référence; le rejet ne masque pas les erreurs.",
+        "Le risque multiclasse ne garantit jamais la fiabilité binaire. Les IC dégénérés sont signalés, sans supposer l’indépendance des images.",
         "",
         "## Limites",
         "",
@@ -74,6 +79,22 @@ def report(result: dict[str, Any], output: Path) -> None:
         yaxis_title="Taux d’erreur parmi les acceptés",
     )
     figures.append(("risk_coverage", figure))
+    if result.get("binary_risk_coverage") is not None:
+        curve = result["binary_risk_coverage"]
+        figure = go.Figure(
+            go.Scatter(x=[r["coverage"] for r in curve], y=[r["risk"] for r in curve], mode="lines")
+        )
+        figure.update_layout(
+            title="Risque binaire – couverture (seuil fixé sur validation)",
+            xaxis_title="Couverture",
+            yaxis_title="Taux d’erreur binaire parmi les acceptés",
+        )
+        figures.append(("binary_risk_coverage", figure))
+        lines_selective = json.dumps(result["selective"], ensure_ascii=False, indent=2)
+        with (output / "evaluation.md").open("a", encoding="utf-8") as stream:
+            stream.write(
+                "\n## Rejet et objectifs distincts\n\n```json\n" + lines_selective + "\n```\n"
+            )
     figure = go.Figure(
         go.Heatmap(
             z=result["multiclass"]["confusion_matrix"],

@@ -15,13 +15,23 @@ from sklearn.metrics import precision_recall_curve, roc_curve
 
 from dermascan.calibration import (
     apply_temperature,
+    binary_confidence,
+    binary_risk_coverage,
     fit_temperature,
     risk_coverage,
+    select_binary_rejection,
     select_rejection,
 )
 from dermascan.data import identity_groups
+from dermascan.evaluation_guard import (
+    ExternalContext,
+    OfficialContext,
+    guard_inputs,
+    synthetic_frame,
+)
 from dermascan.io import fingerprint, sha256, write_json
 from dermascan.metrics import (
+    binary_group_counts,
     binary_metrics,
     calibration_metrics,
     group_bootstrap,
@@ -29,6 +39,7 @@ from dermascan.metrics import (
     select_threshold,
     subgroup_gap_intervals,
 )
+from dermascan.statistical_inputs import known_identity
 
 
 class EvaluationConfig(BaseModel):
@@ -41,6 +52,7 @@ class EvaluationConfig(BaseModel):
     target_specificity: float = Field(default=0.9, gt=0, le=1)
     target_sensitivity: float = Field(default=0.9, gt=0, le=1)
     max_validation_risk: float = Field(default=0.1, ge=0, le=1)
+    rejection_objective: Literal["multiclass", "binary"] = "multiclass"
     temperature_scaling: bool = True
     bootstrap_repeats: int = Field(default=1000, ge=20)
     seed: int = 42
@@ -156,16 +168,21 @@ def _signature(truth: pl.DataFrame) -> str:
 
 
 def fit_artifact(
-    validation: pl.DataFrame, predictions: pl.DataFrame, config: EvaluationConfig
+    validation: pl.DataFrame,
+    predictions: pl.DataFrame,
+    config: EvaluationConfig,
+    *,
+    context: OfficialContext | None = None,
 ) -> dict[str, Any]:
     if "split" not in validation.columns or set(validation["split"]) != {"validation"}:
         raise ValueError(
             "Calibration, operating thresholds and rejection require the validation split"
         )
-    if not all(row.get("patient_id") or row.get("lesion_id") for row in validation.to_dicts()):
+    if not all(known_identity(row) for row in validation.to_dicts()):
         raise ValueError("Validation requires patient or lesion identities for leakage checks")
     if any(row.get("usage_status") == "quarantine" for row in validation.to_dicts()):
         raise ValueError("Quarantined observations cannot be used for calibration")
+    binding = guard_inputs(validation, predictions, config.model_dump(), "calibration", context)
     y, probabilities = align(validation, predictions, config.classes)
     if len(set(y)) != len(config.classes):
         raise ValueError("Validation must contain every configured class")
@@ -174,7 +191,7 @@ def fit_artifact(
     positive = [config.classes.index(label) for label in config.positive_labels]
     binary_y = np.isin(y, positive).astype(int)
     positive_probability = calibrated[:, positive].sum(axis=1)
-    artifact = {
+    artifact: dict[str, Any] = {
         "schema_version": "1.0",
         "config": config.model_dump(),
         "validation_signature": _signature(validation),
@@ -191,6 +208,15 @@ def fit_artifact(
         "validation_calibration_after": calibration_metrics(y, calibrated),
         "prediction_fingerprint": fingerprint(predictions.sort("image_id").to_dicts()),
     }
+    artifact["binary_rejection"] = select_binary_rejection(
+        binary_y,
+        positive_probability,
+        artifact["specificity_operating_point"]["threshold"],
+        config.max_validation_risk,
+    )
+    artifact["rejection_objective"] = config.rejection_objective
+    if binding:
+        artifact["release_binding"] = binding
     artifact["artifact_hash"] = fingerprint(artifact)
     return artifact
 
@@ -203,7 +229,11 @@ def _subgroup_metric(y: np.ndarray, scores: np.ndarray, threshold: float, indice
 
 
 def evaluate(
-    truth: pl.DataFrame, predictions: pl.DataFrame, artifact: dict[str, Any]
+    truth: pl.DataFrame,
+    predictions: pl.DataFrame,
+    artifact: dict[str, Any],
+    *,
+    context: OfficialContext | None = None,
 ) -> dict[str, Any]:
     config = EvaluationConfig.model_validate(artifact["config"])
     if any(row.get("usage_status") == "quarantine" for row in truth.to_dicts()):
@@ -212,11 +242,16 @@ def evaluate(
         {k: v for k, v in artifact.items() if k != "artifact_hash"}
     ):
         raise ValueError("Validation artifact was modified")
+    binding = guard_inputs(truth, predictions, config.model_dump(), "test_inputs", context)
+    if binding and artifact.get("release_binding") != binding:
+        raise ValueError(
+            "Calibration artifact uses another release, model, weights or preprocessing"
+        )
     if "split" not in truth.columns or not set(truth["split"]).issubset({"test", "external"}):
         raise ValueError("Final evaluation requires test or external reference observations")
     if _identity_keys(truth) & {tuple(key) for key in artifact["validation_identity_keys"]}:
         raise ValueError("Known identity overlap between validation and evaluation")
-    has_ids = all(row.get("patient_id") or row.get("lesion_id") for row in truth.to_dicts())
+    has_ids = all(known_identity(row) for row in truth.to_dicts())
     descriptive = (
         not has_ids
         and set(truth["split"]) == {"external"}
@@ -244,7 +279,27 @@ def evaluate(
             return {"status": "not_estimable_without_reliable_patient_lesion_ids"}
         return group_bootstrap(*args, **kwargs)
 
-    accepted = probabilities.max(axis=1) >= artifact["rejection"]["cutoff"]
+    objective = artifact.get("rejection_objective", "multiclass")
+    accepted = (
+        binary_confidence(scores, threshold) >= artifact["binary_rejection"]["cutoff"]
+        if objective == "binary"
+        else probabilities.max(axis=1) >= artifact["rejection"]["cutoff"]
+    )
+
+    def selective(indices: np.ndarray) -> dict[str, Any]:
+        selected = indices[accepted[indices]]
+        binary = binary_metrics(binary_y[selected], scores[selected], threshold)
+        return {
+            "coverage": float(accepted[indices].mean()) if len(indices) else None,
+            "accepted_n": len(selected),
+            "multiclass_risk": float((probabilities[selected].argmax(axis=1) != y[selected]).mean())
+            if len(selected)
+            else None,
+            "binary_risk": 1 - binary["accuracy"] if binary["accuracy"] is not None else None,
+            "accepted_sensitivity": binary["sensitivity"],
+            "accepted_specificity": binary["specificity"],
+        }
+
     metrics = binary_metrics(binary_y, scores, threshold)
     ci = intervals(
         groups,
@@ -255,6 +310,7 @@ def evaluate(
 
     def uncertainty_statistic(indices: np.ndarray) -> dict[str, Any]:
         selected = indices[accepted[indices]]
+        selected_stats = selective(indices)
         return {
             "rejection_rate": float(1 - accepted[indices].mean()),
             "accepted_categorical_risk": float(
@@ -262,6 +318,9 @@ def evaluate(
             )
             if len(selected)
             else None,
+            "accepted_binary_risk": selected_stats["binary_risk"],
+            "accepted_sensitivity": selected_stats["accepted_sensitivity"],
+            "accepted_specificity": selected_stats["accepted_specificity"],
             "ece": calibration_metrics(y[indices], probabilities[indices])["ece"],
         }
 
@@ -270,7 +329,14 @@ def evaluate(
         uncertainty_statistic,
         config.bootstrap_repeats,
         config.seed,
-        ("rejection_rate", "accepted_categorical_risk", "ece"),
+        (
+            "rejection_rate",
+            "accepted_categorical_risk",
+            "accepted_binary_risk",
+            "accepted_sensitivity",
+            "accepted_specificity",
+            "ece",
+        ),
     )
     subgroups: dict[str, Any] = {}
     gaps: dict[str, dict[str, float | None]] = {}
@@ -292,6 +358,10 @@ def evaluate(
                 if descriptive
                 else "descriptive",
                 "rejection_rate": float(1 - accepted[indices].mean()),
+                "selective": selective(indices),
+                "binary_group_counts": None
+                if descriptive
+                else binary_group_counts(binary_y[indices], groups[indices]),
                 "calibration": calibration_metrics(y[indices], probabilities[indices]),
                 "confidence_intervals": intervals(
                     groups[indices],
@@ -379,6 +449,20 @@ def evaluate(
         if accepted.any()
         else None,
         "risk_coverage": risk_coverage(y, probabilities),
+        "binary_risk_coverage": binary_risk_coverage(binary_y, scores, threshold),
+        "selective": {
+            **selective(np.arange(len(y))),
+            "objective": objective,
+            "confidence_definition": "binary assigned-decision probability at validation-fixed threshold"
+            if objective == "binary"
+            else "multiclass top probability",
+            "limitation": "Empirical validation selection, no prospective guarantee; multiclass risk never guarantees binary reliability",
+            "coverage_by_category": {
+                name: float(accepted[y == index].mean()) if np.any(y == index) else None
+                for index, name in enumerate(config.classes)
+            },
+        },
+        "binary_group_counts": None if descriptive else binary_group_counts(binary_y, groups),
         "confidence_intervals": ci,
         "uncertainty_confidence_intervals": uncertainty_ci,
         "subgroup_metrics": subgroups,
@@ -412,6 +496,9 @@ def evaluate(
         ],
         "provenance": {
             "reference_signature": _signature(truth),
+            "external_cohort": context.cohort()[0]
+            if isinstance(context, ExternalContext)
+            else None,
             "validation_artifact_hash": artifact["artifact_hash"],
             "config": config.model_dump(),
             "git_sha": git_sha,
@@ -419,7 +506,11 @@ def evaluate(
             "independent_groups": None if descriptive else len(set(groups)),
             "statistical_unit": "image_descriptive_only"
             if descriptive
-            else "documented_patient_or_lesion_groups",
+            else "documented_patient_groups"
+            if all(row.get("patient_id") for row in truth.to_dicts())
+            else "documented_lesion_groups"
+            if all(row.get("lesion_id") and not row.get("patient_id") for row in truth.to_dicts())
+            else "mixed_documented_identity_clusters",
             "source_code_sha256": {
                 file.name: sha256(file) for file in sorted(Path(__file__).parent.glob("*.py"))
             },
@@ -430,6 +521,8 @@ def evaluate(
             if config.synthetic
             else "Dataset performance is not prospective clinical performance.",
             "Validation specificity target is not guaranteed on test or external data.",
+            "Multiclass selective risk is not binary selective risk. Both are reported; rejection objective must be agreed before test evaluation.",
+            "Degenerate bootstrap intervals are not reliable uncertainty estimates; diagnostic percentiles are retained separately. Small cluster counts are flagged. No binomial independence is assumed.",
             "Percentile bootstrap conditions on fixed validation calibration and thresholds.",
             "Subgroup gaps are descriptive, confounded and not proof of discrimination.",
             "Unknown skin-tone annotations are never inferred from pixels.",
@@ -452,8 +545,24 @@ def compare(
     positive_labels: list[str],
     repeats: int = 1000,
     seed: int = 42,
+    *,
+    contexts: tuple[OfficialContext, OfficialContext] | None = None,
+    configs: tuple[dict[str, Any], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    if not all(row.get("patient_id") or row.get("lesion_id") for row in truth.to_dicts()):
+    if any(row.get("usage_status") == "quarantine" for row in truth.to_dicts()):
+        raise ValueError("Quarantined observations cannot be compared")
+    if contexts is not None and configs is not None:
+        for context, config, prediction in zip(contexts, configs, [left, right], strict=True):
+            if config["classes"] != classes or set(config["positive_labels"]) != set(
+                positive_labels
+            ):
+                raise ValueError("Comparison mapping is inconsistent")
+            context.verify(truth, prediction, config, "test_inputs")
+    elif not synthetic_frame(truth):
+        raise ValueError("Direct real comparison requires approved OfficialContext for both models")
+    if not set(positive_labels) < set(classes) or not positive_labels:
+        raise ValueError("Positive labels must be a non-empty proper subset")
+    if not all(known_identity(row) for row in truth.to_dicts()):
         raise ValueError("Paired cluster comparison requires patient or lesion identities")
     y, a = align(truth, left, classes)
     _, b = align(truth, right, classes)
@@ -507,6 +616,9 @@ def aggregate_export(result: dict[str, Any]) -> dict[str, Any]:
         "accepted_metrics",
         "accepted_categorical_risk",
         "risk_coverage",
+        "binary_risk_coverage",
+        "selective",
+        "binary_group_counts",
         "confidence_intervals",
         "subgroup_metrics",
         "absolute_subgroup_gaps",
@@ -518,7 +630,15 @@ def aggregate_export(result: dict[str, Any]) -> dict[str, Any]:
         "probability_histogram",
     }
     allowed.add("uncertainty_confidence_intervals")
-    return {key: value for key, value in result.items() if key in allowed}
+    public = {key: value for key, value in result.items() if key in allowed}
+    if public.get("provenance", {}).get("external_cohort"):
+        provenance = dict(public["provenance"])
+        cohort = provenance["external_cohort"]
+        provenance["external_cohort"] = {
+            key: cohort.get(key) for key in ["cohort_version", "independence_status"]
+        }
+        public["provenance"] = provenance
+    return public
 
 
 def read_artifact(path: Path) -> dict[str, Any]:

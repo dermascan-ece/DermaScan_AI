@@ -4,7 +4,10 @@ from collections.abc import Callable
 from typing import Any
 
 import numpy as np
+from scipy.stats import binomtest
 from sklearn.metrics import average_precision_score, roc_auc_score, roc_curve
+
+from dermascan.statistical_inputs import binary_inputs, categorical_inputs, group_vector
 
 
 def ratio(numerator: float, denominator: float) -> float | None:
@@ -12,6 +15,7 @@ def ratio(numerator: float, denominator: float) -> float | None:
 
 
 def binary_metrics(y: np.ndarray, probability: np.ndarray, threshold: float) -> dict[str, Any]:
+    y, probability = binary_inputs(y, probability, threshold)
     predicted = probability >= threshold
     tp = int(np.sum((y == 1) & predicted))
     tn = int(np.sum((y == 0) & ~predicted))
@@ -54,6 +58,7 @@ def binary_metrics(y: np.ndarray, probability: np.ndarray, threshold: float) -> 
 def select_threshold(
     y: np.ndarray, probability: np.ndarray, target: float = 0.9, mode: str = "specificity"
 ) -> dict[str, Any]:
+    y, probability = binary_inputs(y, probability, 0.5)
     if not 0 < target <= 1 or len(np.unique(y)) != 2:
         raise ValueError(
             "Threshold selection requires target in (0,1] and both classes in validation"
@@ -80,6 +85,9 @@ def select_threshold(
 
 
 def calibration_metrics(y: np.ndarray, probabilities: np.ndarray, bins: int = 10) -> dict[str, Any]:
+    y, probabilities = categorical_inputs(y, probabilities)
+    if not isinstance(bins, int) or bins < 1:
+        raise ValueError("Calibration bins must be a positive integer")
     if len(y) == 0:
         return {"ece": None, "nll": None, "multiclass_brier": None, "reliability": []}
     confidence = probabilities.max(axis=1)
@@ -121,6 +129,9 @@ def calibration_metrics(y: np.ndarray, probabilities: np.ndarray, bins: int = 10
 def multiclass_metrics(
     y: np.ndarray, probabilities: np.ndarray, classes: list[str]
 ) -> dict[str, Any]:
+    y, probabilities = categorical_inputs(y, probabilities)
+    if len(classes) != probabilities.shape[1] or len(set(classes)) != len(classes):
+        raise ValueError("Class names must uniquely match probability columns")
     predicted = probabilities.argmax(axis=1)
     matrix = np.zeros((len(classes), len(classes)), dtype=int)
     np.add.at(matrix, (y, predicted), 1)
@@ -146,14 +157,17 @@ def multiclass_metrics(
     f1s = [x["f1"] for x in per_class.values() if x["f1"] is not None]
     recalls = [x["recall"] for x in per_class.values() if x["recall"] is not None]
     return {
-        "accuracy": float((y == predicted).mean()),
+        "accuracy": float((y == predicted).mean()) if len(y) else None,
         "balanced_accuracy": float(np.mean(recalls)) if recalls else None,
         "macro_f1": float(np.mean(f1s)) if f1s else None,
         "macro_f1_defined_classes": len(f1s),
         "weighted_f1": sum(
             x["f1"] * x["support"] for x in per_class.values() if x["f1"] is not None
         )
-        / len(y),
+        / len(y)
+        if len(y)
+        else None,
+        "undefined_reason": "No annotated observations" if not len(y) else None,
         "per_class": per_class,
         "confusion_matrix": matrix.tolist(),
         "class_order": classes,
@@ -181,6 +195,7 @@ def group_bootstrap(
         raise ValueError(
             "Use at least 20 bootstrap repeats (1000 or more recommended for reporting)"
         )
+    groups = group_vector(groups)
     unique, inverse = np.unique(groups, return_inverse=True)
     if not len(unique):
         raise ValueError("Bootstrap requires observations and known groups")
@@ -199,24 +214,72 @@ def group_bootstrap(
         for key in keys:
             if result.get(key) is not None and np.isfinite(result[key]):
                 values[key].append(float(result[key]))
-    return {
-        key: {
-            "lower": float(np.quantile(samples, 0.025))
-            if len(samples) >= max(20, int(0.8 * repeats)) and len(unique) >= 2
-            else None,
-            "upper": float(np.quantile(samples, 0.975))
-            if len(samples) >= max(20, int(0.8 * repeats)) and len(unique) >= 2
-            else None,
+    result = {}
+    for key, samples in values.items():
+        sufficient = len(samples) >= max(20, int(0.8 * repeats)) and len(unique) >= 2
+        low = float(np.quantile(samples, 0.025)) if samples else None
+        high = float(np.quantile(samples, 0.975)) if samples else None
+        # A constant resampling distribution cannot reveal unseen errors. Keep the
+        # diagnostic percentiles, but never present them as a reliable confidence bound.
+        degenerate = low is not None and low == high
+        result[key] = {
+            "lower": low if sufficient and not degenerate else None,
+            "upper": high if sufficient and not degenerate else None,
+            "bootstrap_percentiles_diagnostic_only": [low, high],
+            "degenerate": degenerate,
             "valid_replicates": len(samples),
             "requested_replicates": repeats,
             "independent_groups": len(unique),
             "method": "grouped percentile bootstrap 95%",
             "valid_fraction": len(samples) / repeats,
-            "status": "estimable"
-            if len(samples) >= max(20, int(0.8 * repeats)) and len(unique) >= 2
-            else "insufficient_valid_replicates",
+            "small_group_count_warning": len(unique) < 20,
+            "status": "insufficient_valid_replicates"
+            if not sufficient
+            else "degenerate_not_reliably_estimable"
+            if degenerate
+            else "estimable_with_small_group_warning"
+            if len(unique) < 20
+            else "estimable",
+            "limitation": "Conditional on fixed calibration and threshold; clusters must be independent. No automatic binomial substitution. Fewer than 20 clusters is a reporting warning, not a universal validity cutoff.",
         }
-        for key, samples in values.items()
+    return result
+
+
+def binary_group_counts(y: np.ndarray, groups: np.ndarray) -> dict[str, Any]:
+    y, _ = binary_inputs(y, np.zeros(len(y)), 0.5)
+    groups = group_vector(groups)
+    if len(y) != len(groups):
+        raise ValueError("Group IDs must match observations")
+    return {
+        "total_groups": len(set(groups)),
+        "positive_groups": len(set(groups[y == 1])),
+        "negative_groups": len(set(groups[y == 0])),
+        "positive_n": int(y.sum()),
+        "negative_n": int((y == 0).sum()),
+        "group_class_counts_may_overlap": True,
+    }
+
+
+def exact_binomial_interval(
+    successes: int, n: int, *, independence_justification: str
+) -> dict[str, Any]:
+    """Explicit independent Bernoulli estimand only; never invoked by cluster bootstrap."""
+    if not independence_justification.strip():
+        raise ValueError("A documented independence justification is required")
+    if not isinstance(n, int) or not isinstance(successes, int) or not 0 <= successes <= n:
+        raise ValueError("Expected integer successes in [0,n]")
+    if not n:
+        return {"lower": None, "upper": None, "n": 0, "status": "no_observations"}
+    interval = binomtest(successes, n).proportion_ci(confidence_level=0.95, method="exact")
+    return {
+        "lower": float(interval.low),
+        "upper": float(interval.high),
+        "successes": successes,
+        "n": n,
+        "method": "Clopper-Pearson exact binomial 95%",
+        "independence_justification": independence_justification,
+        "small_sample_warning": n < 20,
+        "status": "estimable_under_stated_independence",
     }
 
 
@@ -231,6 +294,10 @@ def subgroup_gap_intervals(
     seed: int,
 ) -> dict[str, Any]:
     """Resample the same identity clusters across all groups; fixed eligible groups."""
+    y, scores = binary_inputs(y, scores, threshold)
+    groups = group_vector(groups)
+    if len(groups) != len(y) or len(labels) != len(y):
+        raise ValueError("Subgroup annotations and identities must match observations")
     keys = ("sensitivity", "specificity", "auroc", "fnr", "fpr", "f1", "brier")
     point = {
         label: binary_metrics(y[labels == label], scores[labels == label], threshold)

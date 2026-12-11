@@ -1,0 +1,26 @@
+# Provenance externe et démarche DDI
+
+Le contrôle de version 0.6 conserve les conclusions non résolues. Les requêtes publiques exécutées, leurs statuts HTTP et leurs digests sont conservés dans `reports/v0.6.0/sources/source_checks.json`. Aucun formulaire, accord individuel ou contact avec les auteurs n’est soumis au nom des étudiants.
+
+## PAD-UFES-20
+
+La [distribution officielle Mendeley v1](https://data.mendeley.com/datasets/zr7vgbcyr2/1) décrit 2 298 images, 1 373 patients, 1 641 lésions, six catégories, licence CC BY 4.0. Les catégories BCC/MEL/SCC y sont biopsiées; d’autres catégories peuvent être cliniques. Cette description ne certifie pas les fichiers d’un miroir. Notre miroir a 2 298 photos, mais 1 891 couples patient/lésion; 250 numéros de lésion apparaissent chez plusieurs patients, dont 226 avec plusieurs catégories. Nous n’en déduisons pas la convention officielle des IDs.
+
+Pour lever la quarantaine : récupérer le CSV officiel par l’accès normal de Mendeley, comparer octets/SHA et chaque correspondance ID/patient/lésion/diagnostic; vérifier ensuite les images contre une distribution officielle (SHA membre par membre, ou procédure documentée si seuls des checksums d’archives sont fournis). Ne pas télécharger à nouveau des gigaoctets si les preuves officielles disponibles suffisent. Un nom et un nombre d’images identiques ne suffisent pas. Aucun CAPTCHA ou contrôle d’accès ne doit être contourné. En cas d’accès impossible, un membre utilise le site normalement ou demande aux auteurs de confirmer les checksums/anomalies. Le texte du message peut être préparé, mais n’est pas envoyé automatiquement.
+
+## DDI — étapes pour chaque étudiant
+
+1. Lire soi-même la [page et l’accord DDI officiels](https://ddi-dataset.github.io/), puis suivre son lien vers le portail Stanford AIMI. L’accord porte sur la recherche personnelle non commerciale, avec inscription individuelle. Le descriptif public annonce 656 images/570 patients; ce ne sont pas des données présentes dans notre livraison.
+2. S’inscrire personnellement, accepter les conditions seulement si l’on est habilité, et conserver la date/la version de l’accord. Aucun compte d’un camarade, partage du lien de téléchargement ou acceptation par l’agent.
+3. Télécharger dans un dossier privé autorisé hors Git; conserver l’archive intacte et son SHA. Ne pas publier les images, le CSV, le lien ou les identifiants. Les droits de copie sont limités; faire clarifier les transformations/prétraitements et l’usage par l’équipe avant de les effectuer.
+4. Préparer une attestation locale JSON avec `dataset: "ddi"`, `agreement_accepted_by_user: true`, `individual_name` (le vrai titulaire), `accepted_at` ISO avec fuseau, `agreement_reference` (référence publique/version de l’accord, jamais le lien privé) et `metadata_sha256` (SHA réel du CSV). L’attestation ne remplace ni l’inscription ni l’autorisation. Le logiciel conserve les métadonnées non renseignées et ne crée aucun patient.
+5. Utiliser `python -m dermascan.cli data prepare ddi CSV_DDI RACINE_IMAGES SORTIE_PARQUET --authorization ATTESTATION_JSON` après vérification des conditions; sans attestation valide, les lignes restent en quarantaine. Garder la cohorte externe séparée de train/tuning/calibration. Les éventuels IDs lésion/patient absents exigent un protocole image descriptif, sans invention d’IDs.
+6. Faire valider le mapping binaire et les annotations de teinte, les correspondances d’images, les doublons/chevauchements et le préentraînement; obtenir les deux attestations P2 du protocole externe avant évaluation. Les perturbations DDI restent bloquées tant que les droits ne sont pas clarifiés.
+
+## Indépendance et préentraînement
+
+La file réelle comprend 3 883 candidats perceptuels inter-datasets : HAM/ISIC 3 730, HAM/PAD 143, ISIC/PAD 10. Aucun SHA exact croisé n’a été trouvé, mais cela ne prouve pas l’absence de versions recadrées/réencodées ou du même patient. Zéro résolution automatique. Les files privées et la revue des ponts sont prioritaires; conserver les exclusions/groupements conservateurs.
+
+Pour chaque checkpoint P3, collecter sa référence/version/SHA, les corpus de préentraînement et d’ajustement, les règles de séparation et éventuelles listes d’exclusion. M0 ajusté uniquement sur train aura une provenance différente de M1/M2 initialisés sur un corpus général et de M3 initialisé sur des images dermatologiques. La [publication PanDerm](https://www.nature.com/articles/s41591-025-03747-y) et le [dépôt des auteurs](https://github.com/SiyuanYan1/PanDerm) décrivent un préentraînement multimodal et des benchmarks publics. Leur présence dans les benchmarks ne prouve ni présence ni absence dans le préentraînement. Les membres doivent vérifier le checkpoint précis et son corpus; « inconnu » reste une réponse valide. Les [chevauchements entre éditions ISIC documentés dans la littérature](https://www.nature.com/articles/s41597-025-04382-5) justifient ce contrôle, sans fournir une preuve d’identité pour nos propres paires.
+
+SCIN et Fitzpatrick17k ne sont pas ajoutés sans bénéfice scientifique et revue des droits; leurs annotations/conditions ne sont pas interchangeables avec une cohorte de malignité biopsiée. Aucune nouvelle acquisition massive n’est nécessaire à la stabilisation du logiciel.

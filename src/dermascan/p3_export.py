@@ -8,6 +8,7 @@ import numpy as np
 import polars as pl
 from PIL import Image, ImageOps
 
+from dermascan.evaluation_guard import ExternalContext, same_frame
 from dermascan.io import fingerprint, safe_path, sha256, write_json
 
 
@@ -23,6 +24,7 @@ def export_predictions(
     partition: str | None = None,
     model_info: dict[str, Any] | None = None,
     weights: Path | None = None,
+    external_context: ExternalContext | None = None,
 ) -> pl.DataFrame:
     """P3 supplies preprocessing/inference and an explicit probability class order.
 
@@ -35,11 +37,28 @@ def export_predictions(
         raise ValueError("Reference image IDs must be unique and non-null")
     if output.exists():
         raise ValueError("Version prediction exports instead of overwriting")
+    if "usage_status" in reference.columns and "quarantine" in reference["usage_status"]:
+        raise ValueError("Quarantined observations cannot be used for prediction exports")
     binding = {
         "official_ready": False,
         "scope": "technical callback only; not eligible for official evaluation",
     }
-    if any(value is not None for value in [package, partition, model_info, weights]):
+    if external_context is not None:
+        if (
+            package is not None
+            or partition is not None
+            or model_info is None
+            or weights is None
+            or external_context.prediction.resolve() != output.resolve()
+        ):
+            raise ValueError(
+                "External export requires its own context, model_info, weights and matching output"
+            )
+        _, external_reference = external_context.cohort()
+        if not same_frame(reference, pl.read_parquet(external_reference)):
+            raise ValueError("External export reference is not registered")
+        binding = external_context.export_binding(model_info, weights)
+    elif any(value is not None for value in [package, partition, model_info, weights]):
         if package is None or partition is None or model_info is None or weights is None:
             raise ValueError("Official export requires package, partition, model_info and weights")
         from dermascan.prediction_provenance import export_binding

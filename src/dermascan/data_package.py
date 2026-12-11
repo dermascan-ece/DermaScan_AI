@@ -118,7 +118,7 @@ def build_package(split: Path, output: Path) -> dict[str, Any]:
     files = {p.name: sha256(p) for p in sorted(output.iterdir()) if p.is_file()}
     approved = bool(source.get("frozen") and source.get("approval") and approved_mapping)
     result = {
-        "version": "0.5.0",
+        "version": "0.6.0",
         "package_schema": "p3-1.1",
         "dataset_version": source.get("approved_dataset_version")
         or "candidate:" + sha256(split / "split_manifest.json"),
@@ -161,7 +161,7 @@ def verify_package(directory: Path) -> dict[str, Any]:
         "class_mapping.json",
         "train_class_weights.json",
     }
-    if manifest.get("version") == "0.5.0":
+    if manifest.get("version") in {"0.5.0", "0.6.0"}:
         allowed |= {"licenses.json", "README.txt"}
     if set(manifest["files"]) != allowed:
         raise ValueError("Package must contain exactly the expected file manifest")
@@ -235,6 +235,34 @@ def verify_package_source(directory: Path, source: Path) -> dict[str, Any]:
             raise ValueError(
                 f"Package reference {part} is not registered in the approved source data"
             )
+    approved = frozen["approved_mapping"]
+    mapping = json.loads((directory / "class_mapping.json").read_text(encoding="utf-8"))
+    train = pl.read_parquet(source / "train.parquet")
+    expected_mapping = {
+        label: approved["classes"].index(approved["labels"][label])
+        for label in sorted(train["original_label"].unique())
+    }
+    expected_risk = {
+        label: int(label in approved["positive_labels"]) for label in approved["classes"]
+    }
+    if (
+        mapping["classes"] != approved["classes"]
+        or mapping["class_to_index"] != expected_mapping
+        or mapping["risk_mapping"] != expected_risk
+    ):
+        raise ValueError("Package mapping is inconsistent with approved source")
+    counts = dict(Counter(train["standardized_label"]))
+    weights = json.loads((directory / "train_class_weights.json").read_text(encoding="utf-8"))
+    expected_weights = {
+        label: len(train) / (len(approved["classes"]) * counts[label])
+        for label in approved["classes"]
+    }
+    if (
+        weights["class_counts"] != counts
+        or weights["class_weights"] != expected_weights
+        or weights["computed_from"] != "train_only"
+    ):
+        raise ValueError("Package weights are inconsistent with approved training data")
     return manifest
 
 

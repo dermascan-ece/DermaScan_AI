@@ -42,12 +42,20 @@ def load_json(filename: str, modified_ns: int):
 
 
 def read_json(path: Path):
-    return load_json(str(path), path.stat().st_mtime_ns)
+    try:
+        value = load_json(str(path), path.stat().st_mtime_ns)
+        if not isinstance(value, (dict, list)):
+            raise ValueError("Un objet ou tableau JSON est attendu")
+        return value
+    except (OSError, ValueError) as error:
+        st.error(f"Fichier JSON indisponible ou invalide : {path.name} — {error}")
+        return {}
 
 
 def matches_mode(path: Path):
     if path.name == "audit.json":
-        flag = read_json(path).get("synthetic")
+        content = read_json(path)
+        flag = content.get("synthetic") if isinstance(content, dict) else None
         if flag is not None:
             return bool(flag) == (mode == "Démonstration synthétique")
     return ("synthetic" in str(path).lower()) == (mode == "Démonstration synthétique")
@@ -58,7 +66,25 @@ path = Path(metrics_file) if metrics_file else None
 if path and path.is_file():
     try:
         candidate = read_json(path)
-        if bool(candidate.get("synthetic")) != (mode == "Démonstration synthétique"):
+        required_export = {
+            "synthetic",
+            "metrics",
+            "multiclass",
+            "calibration",
+            "subgroup_metrics",
+            "absolute_subgroup_gaps",
+            "accepted_metrics",
+            "rejection_rate",
+            "coverage",
+            "risk_coverage",
+            "limitations",
+            "model_version",
+            "dataset_version",
+            "endpoint",
+        }
+        if not isinstance(candidate, dict) or not required_export.issubset(candidate):
+            st.error("Export incomplet : sélectionner le metrics.json produit par le pipeline P2.")
+        elif bool(candidate.get("synthetic")) != (mode == "Démonstration synthétique"):
             st.warning(
                 "Cet export appartient à un autre espace. Choisir explicitement le mode réel ou synthétique correspondant."
             )
@@ -66,6 +92,8 @@ if path and path.is_file():
             result = candidate
     except (ValueError, OSError) as error:
         st.error(f"Export invalide : {error}")
+elif path:
+    st.warning("Le fichier metrics.json indiqué est introuvable.")
 if mode == "Démonstration synthétique":
     st.warning("DÉMONSTRATION SYNTHÉTIQUE — Ces chiffres ne sont pas des performances réelles.")
 audits = (
@@ -96,6 +124,24 @@ split = read_json(Path(split_choice)) if split_choice != "Aucun" else None
 if not audit and audits:
     audit_path = audits[0]
     audit = read_json(audit_path)
+if audit and (
+    not isinstance(audit, dict)
+    or not {
+        "total_images",
+        "readable_images",
+        "exact_duplicate_groups",
+        "near_duplicate_candidates",
+        "annotation_conflicts",
+        "errors",
+    }.issubset(audit)
+):
+    st.error("Structure du rapport d’audit invalide.")
+    audit = None
+if split and (
+    not isinstance(split, dict) or not {"counts", "request", "files", "warnings"}.issubset(split)
+):
+    st.error("Structure du manifeste de découpage invalide.")
+    split = None
 if audit_path and audit_path.parent.name == "audit" and "unified-v" in str(audit_path):
     st.caption(
         "Catalogue réel unifié · HAM10000 + ISIC 2016 + PAD local · masques et fichiers macOS exclus des photographies"
@@ -132,7 +178,7 @@ if page == "Overview":
         if summary_path and summary_path.is_file():
             data_summary = read_json(summary_path)
             st.caption(
-                f"P2 {data_summary['version']} · {data_summary['unique_readable_sha256']} fichiers photographiques uniques par SHA-256 · {data_summary['quarantined_photographs']} photographies en quarantaine"
+                f"P2 0.6.0 · données source {data_summary['version']} · {data_summary['unique_readable_sha256']} fichiers photographiques uniques par SHA-256 · {data_summary['quarantined_photographs']} photographies en quarantaine"
             )
             st.dataframe(
                 [
@@ -439,7 +485,7 @@ elif page == "Experiment Tracking":
 elif page == "Reports" and not result:
     st.info("Non évalué — rapports de données disponibles; aucun score officiel de modèle.")
     for label, filename in [
-        ("Clôture P2 0.5", "docs/p2/PROGRESS.md"),
+        ("Clôture P2 0.6", "docs/p2/PROGRESS.md"),
         ("Analyse du graphe", "reports/v0.5.0/graph/graph_summary.json"),
         ("Résumé des données", "reports/real/unified-v0.4.0/data_summary.json"),
         ("Priorisation des similarités", "reports/v0.4.0/review/queue_summary.json"),
@@ -448,6 +494,8 @@ elif page == "Reports" and not result:
         ("Avancement P2", "docs/p2/PROGRESS.md"),
         ("Rapport scientifique", "docs/p2/REPORT_V05.md"),
         ("Corrections de l’audit", "AUDIT_CORRECTIONS.md"),
+        ("Second audit", "AUDIT_CORRECTIONS_V2.md"),
+        ("Guide revue humaine", "GUIDE_REVUE_HUMAINE.md"),
         ("Procédure de gel", "docs/p2/FREEZE_PROTOCOL.md"),
     ]:
         target = Path(filename)
@@ -462,7 +510,7 @@ elif page == "Reports" and not result:
                 st.download_button("Télécharger PDF", pdf.read_bytes(), pdf.name, key=pdf.stem)
 elif not result:
     st.info(
-        "Non évalué — Données indisponibles. P3 doit fournir les prédictions, puis P2 exécute fit et evaluate sur le découpage approuvé."
+        "Non évalué — P3 doit fournir les prédictions, puis P2 exécute evaluate-model après les trois approbations du protocole."
     )
 elif page == "Model Evaluation":
     cols = st.columns(2)
@@ -529,9 +577,22 @@ elif page == "Calibration & Uncertainty":
     st.plotly_chart(
         go.Figure(
             go.Scatter(x=[x["coverage"] for x in curve], y=[x["risk"] for x in curve])
-        ).update_layout(title="Risque-couverture"),
+        ).update_layout(title="Risque multiclasse – couverture (descriptif)"),
         width="stretch",
     )
+    st.caption(
+        "Le risque multiclasse ne garantit pas la fiabilité de la décision binaire. Objectif de rejet à valider avant le test."
+    )
+    if result.get("binary_risk_coverage") is not None:
+        curve = result["binary_risk_coverage"]
+        st.plotly_chart(
+            go.Figure(
+                go.Scatter(x=[x["coverage"] for x in curve], y=[x["risk"] for x in curve])
+            ).update_layout(title="Risque binaire – couverture (seuil fixé sur validation)"),
+            width="stretch",
+        )
+        st.json(result["selective"])
+        st.json(result.get("uncertainty_confidence_intervals", {}))
     st.json(result["calibration"])
     st.metric("Rejet", f"{result['rejection_rate']:.1%}")
 elif page == "External Validation":

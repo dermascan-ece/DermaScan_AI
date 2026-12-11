@@ -51,3 +51,4 @@ build/
 .dvc/tmp/
 .runtime/
 work/
+local_paths.json

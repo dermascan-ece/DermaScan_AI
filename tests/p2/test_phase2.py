@@ -302,9 +302,10 @@ def test_subgroup_gap_ci_resamples_same_subjects():
     groups = np.repeat([f"p{i}" for i in range(20)], 2)
     labels = np.repeat(["I-II", "V-VI"], 20)
     result = subgroup_gap_intervals(y, scores, groups, labels, ["I-II", "V-VI"], 0.5, 30, 42)
-    assert result["sensitivity"]["lower"] == 1
-    assert result["sensitivity"]["upper"] == 1
-    assert result["auroc"]["lower"] == 0
+    assert result["sensitivity"]["lower"] is None
+    assert result["sensitivity"]["bootstrap_percentiles_diagnostic_only"] == [1, 1]
+    assert result["auroc"]["lower"] is None
+    assert result["auroc"]["degenerate"]
 
 
 def test_aggregate_allowlist_never_adds_row_level_outputs(references, predictions, config):
@@ -313,6 +314,11 @@ def test_aggregate_allowlist_never_adds_row_level_outputs(references, prediction
         test, predictions(test), fit_artifact(validation, predictions(validation), config)
     )
     result["new_private_field"] = [{"patient_id": "must-not-be-exported"}]
+    result["provenance"]["external_cohort"] = {
+        "reference_file": "private-test-labels.parquet",
+        "cohort_version": "fixture",
+        "independence_status": "unknown",
+    }
     exported = aggregate_export(result)
     assert (
         "errors" not in exported
@@ -320,6 +326,7 @@ def test_aggregate_allowlist_never_adds_row_level_outputs(references, prediction
         and "new_private_field" not in exported
     )
     assert "uncertainty_confidence_intervals" in exported
+    assert "reference_file" not in exported["provenance"]["external_cohort"]
 
 
 def test_sql_query_benchmark_matches_polars(catalogue, tmp_path):

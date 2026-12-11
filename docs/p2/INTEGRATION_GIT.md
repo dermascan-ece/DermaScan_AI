@@ -1,9 +1,9 @@
 # Intégration par le propriétaire du dépôt
 
-Aucune écriture distante n'est effectuée. Garder la branche locale et son historique. Le patch depuis 0.4 cible exactement 391dd72; le cumulatif cible 934dd47. Choisir un seul patch sur une nouvelle branche propre à la base correspondante. Le ZIP contient déjà la version finale; ne pas lui réappliquer le patch.
+Aucune écriture distante n'est effectuée. Garder la branche locale et son historique. Le patch 0.6 depuis 0.5 cible exactement eb0cfbf; le cumulatif cible 934dd47. Choisir un seul patch sur une nouvelle branche propre à la base correspondante. Le ZIP contient déjà la version finale; ne pas lui réappliquer le patch. Le manifeste livré prouve les deux applications et l’égalité octet par octet au commit final.
 
 ```powershell
-git switch -c integration/p2-0.5 BASE_COMMIT
+git switch -c integration/p2-0.6 BASE_COMMIT
 git apply --check CHEMIN_DU_PATCH
 git apply CHEMIN_DU_PATCH
 ```

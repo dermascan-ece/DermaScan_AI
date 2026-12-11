@@ -24,7 +24,8 @@ def test_perfect_evaluation_and_order_independence(references, predictions, conf
     assert result["metrics"]["auroc"] == 1
     assert result["metrics"]["sensitivity"] == 1
     assert result["metrics"]["specificity"] == 1
-    assert result["confidence_intervals"]["auroc"]["lower"] == 1
+    assert result["confidence_intervals"]["auroc"]["lower"] is None
+    assert result["confidence_intervals"]["auroc"]["status"] == "degenerate_not_reliably_estimable"
     assert result["rejection_rate"] == 0
     assert result["subgroup_metrics"]["skin_tone"]["unknown"]["n"] == 40
     assert result["absolute_subgroup_gaps"]["skin_tone"]["sensitivity"] is None
@@ -88,7 +89,8 @@ def test_paired_model_comparison(references, predictions, config):
     pred = predictions(test)
     result = compare(test, pred, pred.reverse(), config.classes, config.positive_labels, 30)
     assert result["difference"]["auroc"] == 0
-    assert result["confidence_intervals"]["auroc"]["upper"] == 0
+    assert result["confidence_intervals"]["auroc"]["upper"] is None
+    assert result["confidence_intervals"]["auroc"]["degenerate"]
     degraded = compare(
         test, pred, predictions(test, False), config.classes, config.positive_labels, 30
     )

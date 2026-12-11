@@ -1,0 +1,28 @@
+# Second audit indépendant — P2 0.6.0
+
+Reprise de `eb0cfbf`, sur `feat/p2-data-evaluation`. Les 161 tests 0.5.0 ont été reproduits avant modification (`reports/verification/v0.6-baseline.xml`). Les nouveaux tests sont dans `tests/p2/test_audit_v2.py`. Les fixtures et leurs signatures sont synthétiques, sans approbation humaine réelle.
+
+| Constat reproduit | Correction et preuve |
+|---|---|
+| Rejet fondé sur argmax multiclasse, alors que le seuil binaire est distinct | `calibration.py` distingue `risk_coverage` et `binary_risk_coverage`. `EvaluationConfig.rejection_objective` choisit `multiclass` (compatibilité historique) ou `binary`. Le second trie la probabilité attribuée à la décision prise au seuil binaire fixé sur validation : score si positif, 1-score sinon. Le test à quatre classes obtient réellement, après sélection sur validation, accuracy multiclasse 1, accuracy binaire 0,5, spécificité 0, couverture 1. Aucun artefact du test n’est retouché. |
+| Huit succès sur huit donnent un bootstrap [1,1] « estimable » | `metrics.group_bootstrap` conserve ces percentiles uniquement comme diagnostic, publie lower/upper null et `degenerate_not_reliably_estimable`. Effectif de groupes <20 signalé comme avertissement de compte rendu, pas théorème de validité. `binary_group_counts` rapporte groupes positifs/négatifs (possiblement chevauchants). |
+| Comparaison binomiale | `exact_binomial_interval` exige une justification explicite d’indépendance. Clopper–Pearson 95 % pour 8/8 : environ [0,630583;1]. Cette méthode ne remplace jamais automatiquement le bootstrap de clusters; huit images d’un même patient restent un seul groupe. |
+| risk_coverage vide : IndexError | Courbe vide = liste vide; métriques vides = valeurs nulles et motif explicite. Ajustement de température, choix du seuil/rejet et bootstrap sans observations : ValueError explicite. `statistical_inputs.py` valide dimensions, annotations entières, probabilités finies/normalisées et groupes absents, y compris les appels Python directs. |
+| Contrôles limités aux commandes | `OfficialContext` relit et vérifie release, paquet et prédictions dans `fit_artifact`, `evaluate` et `compare`. Sans contexte, seules des références explicitement synthétiques sont admises. Un `synthetic=true` appliqué à des photos cliniques ne contourne pas cette protection. |
+| Réserve/poids de classes et mapping rehashés | `verify_package_source` compare les contenus train/validation/tuning/calibration/test à la source approuvée, puis recalcule mapping, effectifs et poids à partir du train approuvé. Les tests modifient puis rehashent volontairement ces fichiers et vérifient leur refus. |
+| Cohortes externes sans IDs | `ExternalContext` exige une cohorte locale hashée, sa provenance/licence, analyse des chevauchements/préentraînement, deux attestations P2 distinctes liées au manifeste et des prédictions liées au même modèle/calibration. Sans IDs, seules des métriques image descriptives sont permises avec la politique explicite; aucun IC patient/lésion ni patient inventé. Jamais de calibration sur externe. |
+| Dashboard fragile sur JSON manquant/incomplet | Messages explicites, contrôle des champs attendus, deux courbes risque-couverture nommées, risques distincts et limites visibles dans la vue existante. Pas de nouvelle page. |
+
+## Première série de corrections revérifiée
+
+Lire aussi [AUDIT_CORRECTIONS.md](AUDIT_CORRECTIONS.md). Les tests historiques et nouveaux couvrent manifestes absents/modifiés, référence déplacée, candidat non approuvé, rôles/dates/digests/critères invalides, image altérée avant callback, prédictions incomplètes, poids modifiés avant export, mapping divergent, calibration d’un autre modèle/poids/prétraitement, quarantaine, anciennes commandes CLI et comparaisons incompatibles. Les SHA couvrent validation entière, tuning, réserve calibration et test aveugle/privé.
+
+Ces contrôles évitent les contournements accidentels. Des SHA et noms déclaratifs ne constituent pas une authentification des chercheurs ni une protection contre quelqu’un qui remplace volontairement tout le dossier de preuves. Le contenu d’un callback P3 reste du code de confiance : son SHA de poids ne démontre pas à lui seul que le callback les utilise. P3 doit confirmer cette correspondance.
+
+## Interprétation et compatibilité
+
+Les champs historiques `accepted_categorical_risk` et `risk_coverage` restent explicitement multiclasses. `selective` ajoute risque binaire, sensibilité/spécificité acceptées, couverture par catégorie; les sous-groupes incluent leur couverture et les deux risques. Les deux courbes sont descriptives sur test, sans réglage de seuil sur test. Les intervalles d’incertitude restent conditionnels au calibrage et au seuil fixés; aucune garantie prospective, simultanée ou clinique n’est revendiquée.
+
+Trois anciennes attentes de tests sur des percentiles constants ont été corrigées pour vérifier le nouveau statut non fiable, et non pour restaurer des bornes trompeuses. Les sorties historiques 0.5 sont conservées comme archives, à ne pas interpréter avec la nouvelle méthode sans réexécution.
+
+Références : [SciPy, bootstrap et distributions dégénérées](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html), [SciPy, intervalle binomial exact et Wilson](https://docs.scipy.org/doc/scipy-1.16.2/reference/generated/scipy.stats._result_classes.BinomTestResult.proportion_ci.html). Les diagnostics ne rendent pas fiable un bootstrap à très petit effectif. Un statisticien pourra proposer un modèle hiérarchique après définition de son estimand et de ses hypothèses; aucun n’est improvisé ici.

@@ -1,4 +1,8 @@
-# Sécurité P2 0.5.0
+# Sécurité P2 0.6.0
+
+Second contrôle du 11 décembre 2026 : voir `AUDIT_CORRECTIONS_V2.md`. Le core reste sans avis connu dans le scan exécuté, hors package local non publié. L’environnement DVC isolé remonte **5 avis distincts sur 2 packages**, avec 6 entrées brutes car diskcache est dupliqué : diskcache 5.6.3 / PYSEC-2026-2447, et orjson 3.13.0 / PYSEC-2026-4403, 4404, 4405, 4406. Les listes de correctifs du scanner sont vides; cela n’établit pas l’absence éternelle de correction. **DVC est suspendu pour 0.6.0 : aucun pipeline/lanceur ne l’exécute; les résultats historiques DVC restent des archives.** Avant réactivation, mettre à jour l’environnement isolé et refaire l’audit; ne pas lancer ses caches sur des entrées non fiables. Les manifestes SHA/Git restent opérationnels sans DVC.
+
+Avis : [diskcache](https://github.com/advisories/GHSA-w8v5-vhqr-4h9v), [orjson : collision de clés](https://github.com/advisories/GHSA-8w9h-qcf8-jg86), [sérialisation numérique](https://github.com/advisories/GHSA-gxwc-9pfr-x84p), [memoryview](https://github.com/advisories/GHSA-xx49-6mph-j9xm), [tableaux imbriqués](https://github.com/advisories/GHSA-x24x-6cph-g679). Les JSON pip-audit complets et le scan Bandit sont dans les preuves de livraison.
 
 Les corrections prioritaires de l'audit figurent dans AUDIT_CORRECTIONS.md : références officielles inscrites et vérifiées, trois attestations de gel, contexte de calibration lié aux données/modèle, contrôle SHA avant inférence et sidecars de provenance. Les fichiers non prévus dans le paquet sont refusés; aucune réserve non suivie n'est ajoutée au dossier source. Le mode synthétique est explicitement déclaré et ne peut pas valider un type d'image réel par accident.
 

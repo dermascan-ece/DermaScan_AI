@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dermascan-p2"
-version = "0.5.0"
+version = "0.6.0"
 description = "Reproducible data audit and model evaluation for DermaScanAI"
 requires-python = ">=3.12,<3.15"
 dependencies = [

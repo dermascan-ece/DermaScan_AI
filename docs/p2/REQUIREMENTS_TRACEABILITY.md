@@ -1,4 +1,6 @@
-# Matrice de clôture P2 0.5.0
+# Matrice de clôture P2 0.6.0
+
+Complément du second audit : `AUDIT_CORRECTIONS_V2.md`, `REPORT_V06.md`, `INTEGRATION_P3_V06.md` et `DATASETS_EXTERNES_V06.md` prévalent sur les exemples 0.5 des lignes historiques ci-dessous. Rejet multiclasse/binaire séparé, IC dégénérés non déclarés fiables, API statistiques validées, contrôles directs file-backed, mapping/poids recalculés, contexte externe sans patients inventés. Le scan SHA 0.6 relit toutes les photos. Recette AppTest étendue et inspection Chrome réelle; aucune recette utilisateur ni certification WCAG. Livraison sur le Bureau sans copie des datasets; DVC suspendu. Les interventions humaines et modèles officiels restent en attente.
 
 Cette matrice reprend les créneaux P2 du cahier initial et les corrections d'audit. « Implémentée/testée » ne signifie pas validation scientifique ou clinique. **Aucune performance clinique officielle ni validation scientifique finale n'est acquise.** Les obligations de données et calculs sont distinctes des extensions facultatives. « Non réalisé » est indiqué explicitement lorsqu'une exécution réelle manque.
 

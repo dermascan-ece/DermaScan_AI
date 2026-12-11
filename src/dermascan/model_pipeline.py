@@ -7,6 +7,7 @@ import polars as pl
 
 from dermascan.data_package import verify_package_source
 from dermascan.evaluation import EvaluationConfig, align, evaluate, fit_artifact, save_export
+from dermascan.evaluation_guard import OfficialContext
 from dermascan.io import fingerprint, sha256, write_json
 from dermascan.prediction_provenance import verify_prediction_provenance
 from dermascan.reporting import report
@@ -67,7 +68,12 @@ def evaluate_model(
     # Validate both contracts before fitting or emitting an official report.
     align(calibration, val_predictions, config.classes)
     align(test, final_predictions, config.classes)
-    artifact = fit_artifact(calibration, val_predictions, config)
+    artifact = fit_artifact(
+        calibration,
+        val_predictions,
+        config,
+        context=OfficialContext(split, package, calibration_predictions),
+    )
     artifact["release_binding"] = {
         "split_manifest_sha256": sha256(split / "split_manifest.json"),
         "package_manifest_sha256": sha256(package / "package_manifest.json"),
@@ -77,7 +83,9 @@ def evaluate_model(
     artifact["artifact_hash"] = fingerprint(
         {k: v for k, v in artifact.items() if k != "artifact_hash"}
     )
-    result = evaluate(test, final_predictions, artifact)
+    result = evaluate(
+        test, final_predictions, artifact, context=OfficialContext(split, package, test_predictions)
+    )
     output.mkdir(parents=True)
     write_json(output / "validation_artifact.json", artifact)
     save_export(output, result, [calibration_predictions, test_predictions, config_path])

@@ -62,7 +62,7 @@ uvicorn [à compléter : module]:app --reload
 
 Routes prévues : `POST /analyze`, `GET /health`, `GET /model-info`, `GET /metrics`, documentation interactive sur `GET /docs`.
 
-Poids du modèle : à télécharger depuis [Google drive](https://drive.google.com/file/d/15O0tOn765eeypYwy2u4s38abMiTlUpWE/view?usp=drive_link) et à placer dans `data/raw`.
+Le fichier Drive historique est une archive de données, pas un modèle officiel vérifié. Les poids et leur prétraitement seront fournis par P3 avec leur provenance; ne pas les confondre avec `raw.zip`.
 
 ## Organisation de l'équipe
 
@@ -93,7 +93,7 @@ uv run dermascan demo
 uv run streamlit run dashboard/app.py
 ```
 
-Le moteur P2 **0.5.0** stabilise les données et corrige l'audit indépendant : 3 sources, 13 592 photographies, 13 571 SHA uniques, graphe/revue, paquet P3 aveugle et contrôle de provenance. Le gel exige deux P2 et P3; les modèles officiels restent non évalués. Aucun push/PR/merge. Voir [le suivi](docs/p2/PROGRESS.md), [les corrections](AUDIT_CORRECTIONS.md), [le démarrage](docs/p2/QUICKSTART_V05.md) et [le guide P3](docs/p2/INTEGRATION_P3_V05.md).
+Le moteur P2 **0.6.0** corrige le second audit : risques multiclasse/binaire séparés, bootstrap dégénéré signalé, entrées statistiques contrôlées et garde-fous sur les appels Python directs. Trois sources, 13 592 photos, 13 571 SHA uniques; zéro altération lors du scan complet 0.6. Le paquet P3 reste candidat, le test non gelé et les modèles officiels non évalués. Aucun push/PR/merge. Lire [le lancement Windows](GUIDE_LANCEMENT_WINDOWS.md), [le suivi](docs/p2/PROGRESS.md), [le second audit](AUDIT_CORRECTIONS_V2.md), [la revue humaine](GUIDE_REVUE_HUMAINE.md), [P3](docs/p2/INTEGRATION_P3_V06.md) et [la soutenance](GUIDE_SOUTENANCE_P2.md).
 
 Projet en cours (cadrage). Version du cahier des charges : 0.1.
 

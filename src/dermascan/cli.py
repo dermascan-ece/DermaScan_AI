@@ -389,6 +389,8 @@ def compare_command(
     left_model: str | None = None,
     right_model: str | None = None,
 ) -> None:
+    contexts = None
+    configs = None
     settings = EvaluationConfig.model_validate_json(config.read_text(encoding="utf-8"))
     if not settings.synthetic:
         if release is None or package is None or not left_model or not right_model:
@@ -418,6 +420,16 @@ def compare_command(
             verify_prediction_provenance(
                 path, package, "test_inputs", version, settings.dataset_version, settings.classes
             )
+        from dermascan.evaluation_guard import OfficialContext
+
+        contexts = (
+            OfficialContext(release, package, left),
+            OfficialContext(release, package, right),
+        )
+        configs = (
+            {**settings.model_dump(), "model_version": left_model},
+            {**settings.model_dump(), "model_version": right_model},
+        )
     result = compare(
         read_table(reference),
         read_table(left),
@@ -426,6 +438,8 @@ def compare_command(
         settings.positive_labels,
         settings.bootstrap_repeats,
         settings.seed,
+        contexts=contexts,
+        configs=configs,
     )
     result["synthetic"] = settings.synthetic
     result["scope"] = (
