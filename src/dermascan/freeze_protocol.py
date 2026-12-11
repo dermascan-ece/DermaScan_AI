@@ -14,6 +14,7 @@ import polars as pl
 
 from dermascan.io import fingerprint, sha256, write_json
 from dermascan.split import verify_split
+from dermascan.statistical_inputs import SCIENTIFIC_CONFIG_KEYS, scientific_parameters
 
 CRITERIA = [
     "review_decisions_validated",
@@ -24,13 +25,106 @@ CRITERIA = [
     "known_leakage_absent",
     "external_independence_limits_reviewed",
     "test_labels_retained_by_P2",
+    "statistical_parameters_approved",
+    "known_pair_sources_complete",
 ]
+
+
+def _pair_keys(value: Any) -> set[tuple[str, str]]:
+    if not isinstance(value, list):
+        raise ValueError("Pairs must be a complete JSON list")
+    keys = set()
+    for pair in value:
+        if (
+            not isinstance(pair, dict)
+            or not all(isinstance(pair.get(k), str) and pair[k].strip() for k in ["left", "right"])
+            or pair["left"] == pair["right"]
+        ):
+            raise ValueError("Every pair requires two distinct image identifiers")
+        keys.add(tuple(sorted([pair["left"], pair["right"]])))
+    return keys
+
+
+def verify_pair_sources(candidate: Path, pairs: Path) -> dict[str, Any]:
+    """Check the complete union against independently registered full source files.
+
+    Human review must confirm the source inventory covers every known audit.
+    Hashes detect changes; they cannot discover an intentionally omitted audit.
+    """
+    provenance_path = pairs.with_suffix(".sources.json")
+    if not provenance_path.is_file():
+        raise ValueError("Pair provenance missing: provide the complete .sources.json inventory")
+    provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
+    if (
+        not isinstance(provenance, dict)
+        or provenance.get("candidate_manifest_sha256") != sha256(candidate / "split_manifest.json")
+        or not isinstance(provenance.get("coverage_statement"), str)
+        or not provenance["coverage_statement"].strip()
+        or not isinstance(provenance.get("sources"), list)
+        or not provenance["sources"]
+    ):
+        raise ValueError("Pair source inventory requires candidate binding and documented coverage")
+    known: set[tuple[str, str]] = set()
+    checked = []
+    seen = set()
+    for entry in provenance["sources"]:
+        if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+            raise ValueError("Invalid full pair source")
+        path = (provenance_path.parent / entry["path"]).resolve()
+        if path == pairs.resolve() or path in seen:
+            raise ValueError(
+                "Register distinct upstream full pair sources, not the freeze input itself"
+            )
+        seen.add(path)
+        if sha256(path) != entry.get("sha256"):
+            raise ValueError("Full pair source changed")
+        rows = json.loads(path.read_text(encoding="utf-8"))
+        keys = _pair_keys(rows)
+        if type(entry.get("pair_count")) is not int or len(rows) != entry["pair_count"]:
+            raise ValueError("Full pair source count is inconsistent")
+        known.update(keys)
+        checked.append({"path": str(path), "sha256": sha256(path), "pair_count": len(rows)})
+    rows = json.loads(pairs.read_text(encoding="utf-8"))
+    selected = _pair_keys(rows)
+    if selected != known or len(rows) != len(selected):
+        raise ValueError(
+            "Freeze pairs are incomplete, duplicated or differ from the full source union"
+        )
+    return {
+        "inventory_path": str(provenance_path.resolve()),
+        "inventory_sha256": sha256(provenance_path),
+        "sources": checked,
+        "unique_pairs": len(known),
+        "coverage_statement": provenance["coverage_statement"],
+    }
+
+
+def validate_statistical_plan(protocol: dict[str, Any]) -> dict[str, Any]:
+    from dermascan.evaluation import EvaluationConfig
+
+    plan = protocol.get("statistical_parameters")
+    if not isinstance(plan, dict) or not set(SCIENTIFIC_CONFIG_KEYS).issubset(plan):
+        raise ValueError("Complete approved statistical parameters are required")
+    mapping = protocol["mapping"]
+    config = EvaluationConfig(
+        model_version="protocol-validation",
+        dataset_version=protocol["dataset_version"],
+        endpoint=mapping["endpoint"],
+        classes=mapping["classes"],
+        positive_labels=mapping["positive_labels"],
+        **{key: plan[key] for key in SCIENTIFIC_CONFIG_KEYS},
+    )
+    expected = scientific_parameters(config.model_dump())
+    if plan != expected:
+        raise ValueError("Approved statistical methods or parameters are incomplete or unsupported")
+    return expected
 
 
 def prepare_freeze(candidate: Path, pairs: Path, decisions: Path, output: Path) -> dict[str, Any]:
     manifest = verify_split(candidate)
     if manifest.get("frozen") or output.exists():
         raise ValueError("Prepare a fresh review bundle for an unfrozen candidate")
+    pair_provenance = verify_pair_sources(candidate, pairs)
     frame = pl.concat(
         [
             pl.read_parquet(candidate / f"{p}.parquet")
@@ -59,6 +153,8 @@ def prepare_freeze(candidate: Path, pairs: Path, decisions: Path, output: Path) 
         "dataset_version": "",
         "pairs": str(pairs.resolve()),
         "pairs_sha256": sha256(pairs),
+        "pair_provenance": pair_provenance,
+        "statistical_parameters": None,
         "decisions": str(decisions.resolve()),
         "decisions_sha256": sha256(decisions),
         "unresolved_policy": "co_locate_all",
@@ -137,6 +233,8 @@ def freeze_candidate(
     for name in ["pairs", "decisions"]:
         if sha256(Path(protocol[name])) != protocol[name + "_sha256"]:
             raise ValueError("Review evidence changed")
+    if protocol.get("pair_provenance") != verify_pair_sources(candidate, Path(protocol["pairs"])):
+        raise ValueError("Complete pair source provenance changed after review preparation")
     if output.exists():
         raise ValueError("Frozen releases are immutable; use a documented new version")
     frames = {
@@ -176,6 +274,7 @@ def freeze_candidate(
     ):
         raise ValueError("Complete approved category mapping and binary endpoint are required")
     export = json.loads(Path(protocol["decisions"]).read_text(encoding="utf-8"))
+    statistical_plan = validate_statistical_plan(protocol)
     # Rebuild consensus from append records; never trust an edited exported consensus.
     import tempfile
 
@@ -252,6 +351,7 @@ def freeze_candidate(
             "approval": reviews,
             "approved_mapping": mapping,
             "approved_dataset_version": protocol["dataset_version"],
+            "approved_statistical_parameters": statistical_plan,
             "freeze_receipt_sha256": sha256(output / "freeze_receipt.json"),
         }
         write_json(output / "split_manifest.json", manifest)
@@ -286,5 +386,8 @@ def verify_freeze_seal(directory: Path, manifest: dict[str, Any]) -> None:
         receipt["files"] != manifest["files"]
         or receipt["reviews"] != manifest["approval"]
         or receipt["protocol"]["mapping"] != manifest["approved_mapping"]
+        or validate_statistical_plan(receipt["protocol"])
+        != manifest.get("approved_statistical_parameters")
+        or receipt["protocol"]["dataset_version"] != manifest["approved_dataset_version"]
     ):
         raise ValueError("Frozen receipt does not bind the data files")

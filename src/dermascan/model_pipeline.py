@@ -12,6 +12,7 @@ from dermascan.io import fingerprint, sha256, write_json
 from dermascan.prediction_provenance import verify_prediction_provenance
 from dermascan.reporting import report
 from dermascan.split import verify_split
+from dermascan.statistical_inputs import verify_scientific_parameters
 
 
 def evaluate_model(
@@ -30,6 +31,7 @@ def evaluate_model(
     ):
         raise ValueError("An approved package bound to this frozen split is required")
     config = EvaluationConfig.model_validate_json(config_path.read_text(encoding="utf-8"))
+    verify_scientific_parameters(source, config.model_dump())
     approved = source.get("approved_mapping")
     if (
         not approved

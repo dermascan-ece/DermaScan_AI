@@ -39,7 +39,7 @@ from dermascan.metrics import (
     select_threshold,
     subgroup_gap_intervals,
 )
-from dermascan.statistical_inputs import known_identity
+from dermascan.statistical_inputs import known_identity, positive_probability, probabilities_array
 
 
 class EvaluationConfig(BaseModel):
@@ -114,14 +114,7 @@ def align(
         predictions.select("image_id", *columns), on="image_id", how="left", maintain_order="left"
     )
     probabilities = ordered.select(columns).to_numpy().astype(float)
-    if (
-        not np.isfinite(probabilities).all()
-        or np.any(probabilities < 0)
-        or np.any(probabilities > 1)
-    ):
-        raise ValueError("Probabilities must be finite values in [0,1]")
-    if not np.allclose(probabilities.sum(axis=1), 1, atol=1e-6, rtol=0):
-        raise ValueError("Class probabilities must sum to one")
+    probabilities = probabilities_array(probabilities)
     return np.array([classes.index(label) for label in labels]), probabilities
 
 
@@ -190,7 +183,7 @@ def fit_artifact(
     calibrated = apply_temperature(probabilities, temperature)
     positive = [config.classes.index(label) for label in config.positive_labels]
     binary_y = np.isin(y, positive).astype(int)
-    positive_probability = calibrated[:, positive].sum(axis=1)
+    positive_scores = positive_probability(calibrated, positive)
     artifact: dict[str, Any] = {
         "schema_version": "1.0",
         "config": config.model_dump(),
@@ -198,10 +191,10 @@ def fit_artifact(
         "validation_identity_keys": [list(key) for key in sorted(_identity_keys(validation))],
         "temperature": temperature,
         "specificity_operating_point": select_threshold(
-            binary_y, positive_probability, config.target_specificity
+            binary_y, positive_scores, config.target_specificity
         ),
         "sensitivity_operating_point": select_threshold(
-            binary_y, positive_probability, config.target_sensitivity, "sensitivity"
+            binary_y, positive_scores, config.target_sensitivity, "sensitivity"
         ),
         "rejection": select_rejection(y, calibrated, config.max_validation_risk),
         "validation_calibration_before": calibration_metrics(y, probabilities),
@@ -210,7 +203,7 @@ def fit_artifact(
     }
     artifact["binary_rejection"] = select_binary_rejection(
         binary_y,
-        positive_probability,
+        positive_scores,
         artifact["specificity_operating_point"]["threshold"],
         config.max_validation_risk,
     )
@@ -270,7 +263,7 @@ def evaluate(
     probabilities = apply_temperature(original, artifact["temperature"])
     positive = [config.classes.index(label) for label in config.positive_labels]
     binary_y = np.isin(y, positive).astype(int)
-    scores = probabilities[:, positive].sum(axis=1)
+    scores = positive_probability(probabilities, positive)
     threshold = artifact["specificity_operating_point"]["threshold"]
     groups = np.array(identity_groups(truth))
 
@@ -558,6 +551,10 @@ def compare(
             ):
                 raise ValueError("Comparison mapping is inconsistent")
             context.verify(truth, prediction, config, "test_inputs")
+            if repeats != config["bootstrap_repeats"] or seed != config["seed"]:
+                raise ValueError(
+                    "Comparison bootstrap parameters differ from the approved protocol"
+                )
     elif not synthetic_frame(truth):
         raise ValueError("Direct real comparison requires approved OfficialContext for both models")
     if not set(positive_labels) < set(classes) or not positive_labels:
@@ -568,7 +565,7 @@ def compare(
     _, b = align(truth, right, classes)
     positive = [classes.index(label) for label in positive_labels]
     binary_y = np.isin(y, positive).astype(int)
-    pa, pb = a[:, positive].sum(axis=1), b[:, positive].sum(axis=1)
+    pa, pb = positive_probability(a, positive), positive_probability(b, positive)
     groups = np.array(identity_groups(truth))
 
     def difference(indices: np.ndarray) -> dict[str, Any]:

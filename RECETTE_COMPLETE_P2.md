@@ -1,5 +1,7 @@
 # Recette approfondie P2 0.6.0 — 11 décembre 2026
 
+**État courant : 234 tests réussis après les correctifs ciblés de l’audit final.** La première recette ci-dessous décrit le commit 8d6a338; la clôture ajoutée à la fin décrit sa révision.
+
 La recette a trouvé des défauts réels, corrigés avant la nouvelle livraison. Le périmètre vérifié est le socle P2 local : données, moteur d’évaluation, dashboard et lanceurs Windows. Les modèles officiels de P3, l’API de P4 et le site de P5 restent des dépendances de l’équipe, et ne sont pas déclarés validés par cette recette.
 
 ## Résultats effectivement obtenus
@@ -44,3 +46,17 @@ Les mesures scientifiques de référence du second audit sont conservées dans l
 Deux vrais réviseurs P2 doivent examiner les similarités et conserver leurs désaccords. P2/P3 doivent valider endpoint, mapping, rejet et exclusions, puis trois personnes distinctes approuver le protocole avant un nouveau gel. P3 doit fournir les modèles et leurs prédictions liés aux poids/prétraitements; P2 devra évaluer ces modèles et faire recalculer les résultats par un second membre. PAD reste en quarantaine de provenance, DDI absent sans autorisation personnelle. La vraie recette à cinq volontaires, l’intégration P4/P5 et la résolution de DVC restent à faire. Aucun push, PR ou merge n’a été réalisé.
 
 Lire [le suivi](docs/p2/PROGRESS.md), [le second audit](AUDIT_CORRECTIONS_V2.md), [le guide Windows](GUIDE_LANCEMENT_WINDOWS.md) et [la checklist](CHECKLIST_VALIDATION_FINALE.md).
+
+## Clôture ciblée après l’audit du commit 8d6a338
+
+**234 tests réussis, zéro échec/erreur/ignoré; couverture 90.50 %.** Ruff et formatage validés; MyPy valide toujours les 44 modules. Les 26 régressions supplémentaires concernent exclusivement les points demandés. XML, journal, couverture et résumé sont dans `reports/verification/final-fixes-*`; les faits agrégés partageables sont dans [VALIDATION_FINALE.json](docs/p2/VALIDATION_FINALE.json). La suite a été exécutée dans Windows natif.
+
+Le protocole signé doit maintenant préciser les cibles de spécificité/sensibilité, risque maximal, objectif binaire ou multiclasse, méthode de calibration, méthode/niveau/répétitions/graine du bootstrap et critères/dimensions des sous-groupes. Calibration officielle, évaluation directe et pipeline, externe et comparaison refusent un écart. Le manifeste et son reçu scellé lient ces paramètres. Les anciens brouillons sans plan explicite ne suffisent plus. Aucun réglage réel n’a été choisi à la place de l’équipe.
+
+La liste de paires doit correspondre exactement à l’union des sources amont déclarées, empreintes et effectifs contrôlés. L’inventaire est lié au candidat, au protocole et revérifié au gel. L’équipe doit approuver la couverture de tous les audits connus : ces contrôles ne prouvent pas qu’une source inconnue ou intentionnellement omise n’existe pas. Lire [la procédure actualisée](docs/p2/FREEZE_PROTOCOL.md).
+
+La politique numérique refuse toute entrée hors [0,1] ou non finie, accepte uniquement un écart absolu de somme de 1e-6, puis renormalise explicitement la ligne avant tout calcul. L’exemple [0, 0.5000002, 0.5000002] donne un score positif de 1 et passe le pipeline complet synthétique; les probabilités réellement invalides restent refusées. La somme des classes positives borne seulement l’arrondi résiduel à 1 après validation. Les scores binaires directs restent stricts.
+
+Les trois registres réels restent vides et le découpage médical n’a pas changé. Les preuves du scan intégral antérieur sont conservées comme preuves réutilisées, sans annoncer un nouveau scan. PAD/DDI, validation humaine et intégration P3 restent les étapes suivantes. Le développement exploratoire est arrêté.
+
+La branche personnelle `benji/p2-data-evaluation` a été créée localement. Le push a été explicitement autorisé dans le chat; au contrôle initial le compte benjAttack667 dispose seulement du droit de lecture et GitHub refuse la création distante (403). Le [retour GitHub](RETOUR_GITHUB.md) décrit les branches et les commandes de récupération après publication. Aucune PR ni fusion dans main n’a été demandée.

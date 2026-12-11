@@ -328,6 +328,9 @@ def test_direct_context_rechecks_files_and_artifact_binding(official_files):
     assert verify_package_source(package, release)["training_allowed"]
 
 
+@pytest.mark.parametrize(
+    "config", [{"external_identity_policy": "image_descriptive"}], indirect=True
+)
 def test_real_external_context_without_invented_patients(
     official_files, references, predictions, config, tmp_path
 ):
@@ -392,6 +395,12 @@ def test_real_external_context_without_invented_patients(
     assert result["provenance"]["independent_groups"] is None
     assert result["confidence_intervals"]["status"].startswith("not_estimable")
     assert result["provenance"]["external_cohort"]["independence_status"] == "unknown"
+    altered = {**artifact, "config": {**artifact["config"], "target_specificity": 0.8}}
+    altered["artifact_hash"] = fingerprint(
+        {k: v for k, v in altered.items() if k != "artifact_hash"}
+    )
+    with pytest.raises(ValueError, match="statistical parameters"):
+        evaluate(ext, predictions(ext), altered, context=context)
     with pytest.raises(ValueError, match="never fit"):
         fit_artifact(val, pl.read_parquet(paths[0]), cfg, context=context)
     content = json.loads(approvals[0].read_text())
@@ -417,3 +426,71 @@ def test_rehashed_mapping_and_weights_are_checked_against_source(official_files,
     write_json(manifest, value)
     with pytest.raises(ValueError, match="inconsistent"):
         verify_package_source(package, release)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("target_specificity", 0.8),
+        ("target_sensitivity", 0.8),
+        ("max_validation_risk", 0.2),
+        ("rejection_objective", "binary"),
+        ("temperature_scaling", True),
+        ("bootstrap_repeats", 31),
+        ("seed", 41),
+        ("min_subgroup_size", 3),
+        ("min_subgroup_groups", 3),
+        ("external_identity_policy", "image_descriptive"),
+    ],
+)
+def test_official_entry_points_refuse_unapproved_statistics(
+    official_files, config, tmp_path, field, value
+):
+    release, package, paths, config_path, _, _ = official_files
+    val = pl.read_parquet(package / "calibration.parquet")
+    test = pl.read_parquet(release / "test.parquet")
+    changed = config.model_copy(update={field: value})
+    with pytest.raises(ValueError, match="statistical parameters"):
+        fit_artifact(
+            val,
+            pl.read_parquet(paths[0]),
+            changed,
+            context=OfficialContext(release, package, paths[0]),
+        )
+    artifact = fit_artifact(
+        val, pl.read_parquet(paths[0]), config, context=OfficialContext(release, package, paths[0])
+    )
+    artifact["config"] = changed.model_dump()
+    artifact["artifact_hash"] = fingerprint(
+        {k: v for k, v in artifact.items() if k != "artifact_hash"}
+    )
+    with pytest.raises(ValueError, match="statistical parameters"):
+        evaluate(
+            test,
+            pl.read_parquet(paths[1]),
+            artifact,
+            context=OfficialContext(release, package, paths[1]),
+        )
+    write_json(config_path, changed.model_dump())
+    with pytest.raises(ValueError, match="statistical parameters"):
+        evaluate_model(release, package, *paths, config_path, tmp_path / "not-created")
+    assert not (tmp_path / "not-created").exists()
+
+
+def test_official_comparison_bootstrap_cannot_override_signed_config(official_files, config):
+    release, package, paths, _, _, _ = official_files
+    truth = pl.read_parquet(release / "test.parquet")
+    pred = pl.read_parquet(paths[1])
+    context = OfficialContext(release, package, paths[1])
+    with pytest.raises(ValueError, match="Comparison bootstrap"):
+        compare(
+            truth,
+            pred,
+            pred,
+            config.classes,
+            config.positive_labels,
+            31,
+            config.seed,
+            contexts=(context, context),
+            configs=(config.model_dump(), config.model_dump()),
+        )

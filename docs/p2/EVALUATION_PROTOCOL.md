@@ -6,7 +6,7 @@ Version 0.3, 10 décembre 2026. Aucune performance réelle M0–M3 n’a encore 
 
 L’équipe approuve la provenance/licence, les exclusions, les liens d’augmentation et les doublons confirmés. HAM10000 v4 dispose d’un découpage **candidat** : 7 078 / 1 474 / 1 463 images, groupées sur 7 470 lésions. Les patients sont inconnus; l’indépendance au niveau patient n’est pas démontrée. Les candidats de similarité doivent être revus, notamment ceux traversant les partitions.
 
-`data split` ne fige plus automatiquement un test réel. Il faut `data approve-split DOSSIER REVUE.json`, avec deux relecteurs nommés, des notes et les quatre critères : `grouping_reviewed`, `duplicates_reviewed`, `licenses_reviewed`, `external_independence_reviewed`. Aucun fichier de vraie approbation n’est fourni ni inventé. Les anciens splits de démonstration restent synthétiques.
+`data split` ne fige pas un test réel. Le gel actuel exige le protocole complet et trois approbations distinctes P2-A/P2-B/P3, via `data prepare-freeze` puis `data freeze-test`; `approve-split` historique est désactivé pour ce gel. Suivre [la procédure actuelle](FREEZE_PROTOCOL.md), notamment les paramètres statistiques signés et l’inventaire complet des sources de paires. Aucun fichier de vraie approbation n’est fourni ni inventé. Les anciens splits de démonstration restent synthétiques; les effectifs historiques 0.3 ci-dessus ne remplacent pas le [suivi courant](PROGRESS.md).
 
 Les distributions sont approximativement 70/15/15 : les groupes sont indivisibles. Les classes rares absentes d’un ensemble sont signalées. Aucun test déjà utilisé ne doit être redécoupé sans analyser les conséquences; le candidat actuel n’a servi à aucun entraînement officiel.
 
@@ -15,6 +15,8 @@ Les distributions sont approximativement 70/15/15 : les groupes sont indivisible
 Définir avec P3 les classes, leur ordre, les labels positifs et les exclusions. Mélanome-vs-reste et malignité-vs-bénignité sont deux endpoints différents. Les étiquettes `akiec`, ACK, Bowen/in situ ou les catégories cliniques SCIN ne sont pas déclarées équivalentes par le code. Toute décision figure dans un mapping avec `reviewed_by` et `endpoint`; les annotations originales sont conservées dans `source_metadata_json`.
 
 M0/M1/M2/M3 sont évalués sur les mêmes références et IDs. Le moteur refuse les prédictions absentes, supplémentaires, dupliquées, non finies ou dont les probabilités ne somment pas à 1. La vérité vient des manifestes P2, jamais du fichier de prédictions.
+
+Politique numérique commune à l’alignement, aux métriques et à la calibration : chaque entrée doit être finie dans `[0,1]`, sans tolérance sur les entrées; la somme de ligne est admise uniquement à `atol=1e-6`, `rtol=0`, puis la ligne est divisée par sa somme. La matrice originale n’est pas modifiée. Les seuls dépassements d’arrondi lors de la somme des classes positives après cette validation sont ramenés à 1; les scores binaires fournis directement restent stricts. Ainsi `[0, 0.5000002, 0.5000002]` devient `[0, 0.5, 0.5]`, et son score binaire vaut 1. Les lignes avec valeurs négatives, supérieures à 1, NaN/Inf ou somme hors tolérance sont rejetées, jamais corrigées par clipping. Cette convention est distincte du clipping utilisé dans le logarithme de la NLL.
 
 ## Validation puis test
 

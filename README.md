@@ -102,3 +102,5 @@ Projet en cours (cadrage). Version du cahier des charges : 0.1.
 `MIT License`. Les jeux de données conservent leurs propres licences.
 
 Recette approfondie après livraison : **208 tests réussis depuis le Bureau**, corrections des parcours d’interface et des lanceurs Windows. Lire [les détails et limites](RECETTE_COMPLETE_P2.md). Les chiffres 192 et 90,65 % ci-dessus décrivent la première validation 0.6; la nouvelle mesure de couverture est 90.46 %.
+
+Clôture après audit final de 8d6a338 : **234 tests réussis**, couverture 90.50 %, protocole statistique lié aux approbations, sources de paires complètes contrôlées et arrondis cohérents. Aucun changement du découpage médical. Voir [la recette actualisée](RECETTE_COMPLETE_P2.md) et [le retour GitHub / branche personnelle](RETOUR_GITHUB.md). Le push est autorisé; sa réalisation dépend du droit Write du compte connecté.

@@ -12,6 +12,7 @@ from dermascan.data_package import verify_package_source
 from dermascan.io import fingerprint, safe_path, sha256
 from dermascan.prediction_provenance import verify_prediction_provenance
 from dermascan.split import verify_split
+from dermascan.statistical_inputs import verify_scientific_parameters
 
 
 def same_frame(left: pl.DataFrame, right: pl.DataFrame) -> bool:
@@ -38,6 +39,7 @@ class OfficialContext:
         self, truth: pl.DataFrame, predictions: pl.DataFrame, config: dict[str, Any], partition: str
     ) -> dict[str, Any]:
         source = verify_split(self.release, require_frozen=True)
+        verify_scientific_parameters(source, config)
         verify_package_source(self.package, self.release)
         approved = source["approved_mapping"]
         if (
@@ -153,6 +155,7 @@ class ExternalContext(OfficialContext):
             raise ValueError("External data may never fit calibration or thresholds")
         value, reference = self.cohort()
         source = verify_split(self.release, require_frozen=True)
+        verify_scientific_parameters(source, config)
         verify_package_source(self.package, self.release)
         approved = source["approved_mapping"]
         if (

@@ -11,6 +11,7 @@ from dermascan.evaluation import EvaluationConfig
 from dermascan.freeze_protocol import CRITERIA, prepare_freeze
 from dermascan.io import sha256, write_json
 from dermascan.split import freeze_split
+from dermascan.statistical_inputs import scientific_parameters
 
 
 @pytest.fixture
@@ -65,7 +66,7 @@ def predictions():
 
 
 @pytest.fixture
-def config() -> EvaluationConfig:
+def config(request) -> EvaluationConfig:
     return EvaluationConfig(
         model_version="SYNTHETIC-TEST",
         dataset_version="fixture-v1",
@@ -76,6 +77,7 @@ def config() -> EvaluationConfig:
         bootstrap_repeats=30,
         min_subgroup_size=2,
         synthetic=True,
+        **getattr(request, "param", {}),
     )
 
 
@@ -89,7 +91,7 @@ def image(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def protocol_fixture(catalogue, tmp_path):
+def protocol_fixture(catalogue, tmp_path, config):
     frame = catalogue.with_columns(
         pl.lit("clinical").alias("image_type"), pl.lit("fixture terms").alias("license")
     )
@@ -97,6 +99,16 @@ def protocol_fixture(catalogue, tmp_path):
     freeze_split(frame, candidate, candidate=True)
     pairs = tmp_path / "pairs.json"
     write_json(pairs, [])
+    upstream = tmp_path / "complete-synthetic-pairs.json"
+    write_json(upstream, [])
+    write_json(
+        pairs.with_suffix(".sources.json"),
+        {
+            "candidate_manifest_sha256": sha256(candidate / "split_manifest.json"),
+            "coverage_statement": "Complete synthetic fixture by construction; no medical claims",
+            "sources": [{"path": upstream.name, "sha256": sha256(upstream), "pair_count": 0}],
+        },
+    )
     decisions = tmp_path / "decisions.json"
     write_json(decisions, {"protocol_version": "fixture-not-human", "records": []})
     bundle = tmp_path / "bundle"
@@ -104,6 +116,7 @@ def protocol_fixture(catalogue, tmp_path):
     protocol = bundle / "protocol.json"
     content = json.loads(protocol.read_text())
     content["dataset_version"] = "fixture-v1"
+    content["statistical_parameters"] = scientific_parameters(config.model_dump())
     content["mapping"] = {
         "classes": ["negative", "positive"],
         "labels": {"negative": "negative", "positive": "positive"},
