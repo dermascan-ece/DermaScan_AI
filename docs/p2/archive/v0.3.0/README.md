@@ -2,7 +2,7 @@
 
 La version 0.3.0 reprend le commit `428444c`. L’archive locale a été importée et auditée : **3 sources, 13 592 photographies lisibles, 13 571 fichiers photographiques uniques par SHA-256**. Les 10 015 photos HAM officielles identiques ont été réutilisées sans copie. Masques et fichiers techniques ne sont pas comptés comme photographies.
 
-Voir le [bilan](PROGRESS.md), la [traçabilité](REQUIREMENTS_TRACEABILITY.md), les [licences](DATA_LICENSES.md) et le [protocole](EVALUATION_PROTOCOL.md). Aucun modèle officiel n’a été entraîné ou évalué.
+Voir le [bilan](PROGRESS.md), la [traçabilité](REQUIREMENTS_TRACEABILITY.md), les [licences](DATA_LICENSES.md) et le [protocole](../../EVALUATION_PROTOCOL.md). Aucun modèle officiel n’a été entraîné ou évalué.
 
 ## Installation Windows
 
@@ -67,7 +67,7 @@ La revue autonome est `reports/real/unified-v0.3.0/human_review/review.html` : 1
 
 P3 doit approuver les classes, l’endpoint, les prétraitements, exclusions et chevauchements du préentraînement. Aucun label clinique de risque n’est inventé. `fit` apprend sur validation; `evaluate` conserve température, seuils et rejet sur test/externe. Les manifestes voisins sont vérifiés; les candidats non approuvés sont refusés.
 
-Voir [CONTRACTS.md](CONTRACTS.md), [INTEGRATION_P3.md](INTEGRATION_P3.md), [INTEGRATION_P4.md](INTEGRATION_P4.md), [INTEGRATION_P5.md](INTEGRATION_P5.md). `p3_export.export_predictions` prend une fonction d’inférence par lots fournie par P3 et produit le contrat Parquet validé. Les images transmises au callback sont RGB et débarrassées des métadonnées EXIF; le redimensionnement et la normalisation restent explicites dans le callback. Aucun poids PyTorch/ONNX officiel n’est fourni ni chargé.
+Voir [CONTRACTS.md](../../CONTRACTS.md), [INTEGRATION_P3.md](INTEGRATION_P3.md), [INTEGRATION_P4.md](INTEGRATION_P4.md), [INTEGRATION_P5.md](INTEGRATION_P5.md). `p3_export.export_predictions` prend une fonction d’inférence par lots fournie par P3 et produit le contrat Parquet validé. Les images transmises au callback sont RGB et débarrassées des métadonnées EXIF; le redimensionnement et la normalisation restent explicites dans le callback. Aucun poids PyTorch/ONNX officiel n’est fourni ni chargé.
 
 ```bash
 uv run --frozen dermascan demo
@@ -91,4 +91,4 @@ Consulter [SECURITY_REVIEW.md](SECURITY_REVIEW.md) avant cet outil facultatif. L
 
 GitHub n’a pas confirmé WRITE lors de cette phase (REST 404). Aucun push, ticket distant, PR ou merge. Les ZIP/patch versionnés couvrent la base `934dd47` jusqu’au commit livré. Ne pas appliquer le patch cumulatif sur la branche locale déjà mise à jour. Voir le manifeste de livraison pour les SHA-256 et la procédure. Les datasets, catalogues médicaux et HTML à vignettes restent hors Git et hors ZIP.
 
-La [fiche des données](DATASHEET.md) prépare la rédaction scientifique sans prétendre à une conformité formelle TRIPOD+AI/CLAIM. Le [comparatif complémentaire](DATASET_COMPARISON.md) sépare effectifs annoncés et réellement acquis.
+La [fiche des données](DATASHEET.md) prépare la rédaction scientifique sans prétendre à une conformité formelle TRIPOD+AI/CLAIM. Le [comparatif complémentaire](../../DATASET_COMPARISON.md) sépare effectifs annoncés et réellement acquis.

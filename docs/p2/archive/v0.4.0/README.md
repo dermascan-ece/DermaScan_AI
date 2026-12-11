@@ -1,6 +1,6 @@
 # P2 Données et évaluation — DermaScanAI 0.4.0
 
-Commencer par [l'avancement vérifié](PROGRESS.md), le [rapport scientifique](REPORT_V04.md) et la [matrice des exigences](REQUIREMENTS_TRACEABILITY.md). La version est un socle de recherche avec données auditées et candidat non approuvé. Aucun score officiel de modèle.
+Commencer par [l'avancement vérifié](PROGRESS.md), le [rapport scientifique](../../REPORT_V04.md) et la [matrice des exigences](REQUIREMENTS_TRACEABILITY.md). La version est un socle de recherche avec données auditées et candidat non approuvé. Aucun score officiel de modèle.
 
 ## Prise en main locale
 
@@ -25,11 +25,11 @@ Les tests `real_data` sont optionnels et sautés si les artefacts locaux sont ab
 
 ## Parcours de lecture
 
-- [Architecture et pipeline](ARCHITECTURE.md), [priorisation et guide des deux P2](SIMILARITY_REVIEW.md).
-- [Masques et extension facultative](MASKS_V04.md), [provenance PAD/ISIC](PAD_ISIC_V04.md), [licences](DATA_LICENSES.md).
-- [Paquet P3](INTEGRATION_P3_V04.md), [contrats](CONTRACTS.md), [protocole d'évaluation](EVALUATION_PROTOCOL.md), [équité](FAIRNESS_PROTOCOL.md).
-- [Étude des modèles](MODEL_BENCHMARK_V04.md), [datasets complémentaires](DATASET_COMPARISON.md), [DDI](DDI_IMPORT.md).
-- [Sécurité](SECURITY_REVIEW.md), [technologies](TECHNOLOGIES_V04.md), [reproductibilité](REPRODUCIBILITY.md).
+- [Architecture et pipeline](../../ARCHITECTURE.md), [priorisation et guide des deux P2](../../SIMILARITY_REVIEW.md).
+- [Masques et extension facultative](../../MASKS_V04.md), [provenance PAD/ISIC](../../PAD_ISIC_V04.md), [licences](../../DATA_LICENSES.md).
+- [Paquet P3](../../INTEGRATION_P3_V04.md), [contrats](../../CONTRACTS.md), [protocole d'évaluation](../../EVALUATION_PROTOCOL.md), [équité](../../FAIRNESS_PROTOCOL.md).
+- [Étude des modèles](../../MODEL_BENCHMARK_V04.md), [datasets complémentaires](../../DATASET_COMPARISON.md), [DDI](../../DDI_IMPORT.md).
+- [Sécurité](SECURITY_REVIEW.md), [technologies](../../TECHNOLOGIES_V04.md), [reproductibilité](../../REPRODUCIBILITY.md).
 
 Le dashboard garde douze vues, données réelles et démonstration synthétique séparées. La revue persistante est dans Data Quality, les trois stratégies dans Data Split, les agrégats et figures téléchargeables dans Reports. Les pages modèles restent « Non évalué » sans prédictions officielles. L'interface est locale; aucune exposition publique des photographies.
 

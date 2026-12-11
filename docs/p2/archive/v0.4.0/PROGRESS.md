@@ -1,6 +1,6 @@
 # Avancement P2 0.4.0 — 10 décembre 2026
 
-Reprise de **9d741d9**, branche `feat/p2-data-evaluation`. Les 118 tests historiques ont été reproduits. Le rapport de référence actuel est [REPORT_V04.md](REPORT_V04.md); les bilans 0.3 restent dans [archive/v0.3.0](archive/v0.3.0/PROGRESS.md).
+Reprise de **9d741d9**, branche `feat/p2-data-evaluation`. Les 118 tests historiques ont été reproduits. Le rapport de référence actuel est [REPORT_V04.md](../../REPORT_V04.md); les bilans 0.3 restent dans [archive/v0.3.0](../../PROGRESS.md).
 
 **État vérifié : 139 tests réussis (103.86 s), mêmes 139 tests réussis dans un environnement vierge (61.89 s), couverture 91.48 %, Ruff et MyPy validés (34 modules).** Le dashboard a été parcouru par AppTest sur les douze vues avec les artefacts réels et son panneau de revue ouvert, sans décision soumise. Les cinq figures PNG ont été inspectées visuellement; pas de capture navigateur du dashboard revendiquée.
 

@@ -7,8 +7,25 @@ from pathlib import Path
 import polars as pl
 from PIL import Image, ImageOps
 
-from dermascan.io import safe_path, sha256
+from dermascan.io import fingerprint, safe_path, sha256
 from dermascan.review_store import DECISIONS, ReviewStore
+
+
+def authorized_image(column, row: dict, root: Path, width: int = 320) -> None:
+    if not row.get("license") or row.get("usage_status") != "reviewed":
+        column.info("Visualisation bloquée : provenance ou autorisation à vérifier.")
+        return
+    try:
+        path = safe_path(root, row["image_path"])
+        if row.get("image_hash") and sha256(path) != row["image_hash"]:
+            raise ValueError("empreinte de l’image modifiée")
+        with Image.open(path) as source:
+            image = ImageOps.exif_transpose(source).convert("RGB")
+            image.getexif().clear()
+            image.info.clear()
+            column.image(image, caption=row["image_id"], width=width)
+    except (OSError, ValueError) as error:
+        column.error(f"Image indisponible ou modifiée : {error}")
 
 
 def review_panel(queue_path: Path, catalogue: Path, image_root: Path, ledger: Path) -> None:
@@ -21,6 +38,11 @@ def review_panel(queue_path: Path, catalogue: Path, image_root: Path, ledger: Pa
         )
         return
     pairs = json.loads(queue_path.read_text(encoding="utf-8"))
+    # The ledger identifies an unordered pair by its image IDs, including for
+    # queues carrying older display identifiers. Filters must use the same key.
+    pairs = [
+        {**pair, "pair_id": fingerprint(sorted([pair["left"], pair["right"]]))} for pair in pairs
+    ]
     protocol = "similarity-v1:" + sha256(queue_path) + ":" + sha256(catalogue)
     store = ReviewStore(ledger, protocol)
     consensus = store.consensus(pairs)
@@ -36,9 +58,17 @@ def review_panel(queue_path: Path, catalogue: Path, image_root: Path, ledger: Pa
         text=f"{sum(r['status'] == 'conflict' for r in consensus)} désaccords · {len(store.records())} décisions historisées",
     )
     profiles_path = Path("data/reviews/local_profiles.json")
-    profiles = (
-        json.loads(profiles_path.read_text(encoding="utf-8")) if profiles_path.is_file() else {}
-    )
+    profiles = {}
+    if profiles_path.is_file():
+        try:
+            profiles = json.loads(profiles_path.read_text(encoding="utf-8"))
+            if not isinstance(profiles, dict) or not all(
+                isinstance(k, str) and isinstance(v, str) and v.strip() for k, v in profiles.items()
+            ):
+                raise ValueError("profils invalides")
+        except (ValueError, OSError):
+            profiles = {}
+            st.warning("Profils locaux illisibles : utiliser la saisie libre du nom.")
     profile = st.selectbox(
         "Identification locale du réviseur",
         ["Saisie libre"] + sorted(profiles),
@@ -47,6 +77,7 @@ def review_panel(queue_path: Path, catalogue: Path, image_root: Path, ledger: Pa
     if profile != "Saisie libre" and profile != st.session_state.get("review_last_profile"):
         st.session_state["reviewer_name"] = profiles[profile]
     st.session_state["review_last_profile"] = profile
+    reviewer = st.text_input("Nom du réviseur", key="reviewer_name")
     st.caption(
         "Profil local déclaratif : chaque personne sélectionne son identité. Ce choix n'authentifie pas une personne et ne vaut pas approbation du test."
     )
@@ -83,13 +114,32 @@ def review_panel(queue_path: Path, catalogue: Path, image_root: Path, ledger: Pa
     st.caption(
         f"{len(selected)} paires filtrées; conservation et reprise automatiques des décisions enregistrées."
     )
+
+    # Export remains available after completion or when a filter has no matches.
+    def download_reviews():
+        export = {
+            "protocol_version": protocol,
+            "records": store.records(),
+            "consensus": store.consensus(pairs),
+        }
+        st.download_button(
+            "Exporter les décisions et accords JSON",
+            json.dumps(export, indent=2, ensure_ascii=False),
+            file_name="p2_review_decisions.json",
+            mime="application/json",
+        )
+
     if not selected:
         st.info("Aucune paire dans ce filtre.")
+        download_reviews()
         return
+    max_page = max(1, (len(selected) + 49) // 50)
+    if "review_page" in st.session_state and not 1 <= st.session_state["review_page"] <= max_page:
+        st.session_state["review_page"] = 1
     page = st.number_input(
         "Page de 50 paires",
         min_value=1,
-        max_value=max(1, (len(selected) + 49) // 50),
+        max_value=max_page,
         value=1,
         key="review_page",
     )
@@ -119,12 +169,7 @@ def review_panel(queue_path: Path, catalogue: Path, image_root: Path, ledger: Pa
             )
     for column, side in zip(st.columns(2), ["left", "right"], strict=True):
         row = metadata[pair[side]]
-        if row.get("license") and row.get("usage_status") == "reviewed":
-            with Image.open(safe_path(image_root, row["image_path"])) as source:
-                image = ImageOps.exif_transpose(source).convert("RGB")
-                image.getexif().clear()
-                image.info.clear()
-                column.image(image, caption=row["image_id"], width=320)
+        authorized_image(column, row, image_root)
         column.json(
             {
                 "partition_candidat_actuel": current_assignments.get(
@@ -169,7 +214,6 @@ def review_panel(queue_path: Path, catalogue: Path, image_root: Path, ledger: Pa
     )
     st.dataframe([r for r in store.records() if r["pair_id"] == choice], hide_index=True)
     with st.form("human_review_form"):
-        reviewer = st.text_input("Nom du réviseur", key="reviewer_name")
         decision = st.selectbox("Décision proposée", DECISIONS, index=4, key="review_decision")
         reason = st.text_area("Justification", key="review_reason")
         confidence = st.slider("Confiance déclarée", 0.0, 1.0, 0.5, 0.05, key="review_confidence")
@@ -196,17 +240,7 @@ def review_panel(queue_path: Path, catalogue: Path, image_root: Path, ledger: Pa
             )
         except ValueError as error:
             st.error(str(error))
-    export = {
-        "protocol_version": protocol,
-        "records": store.records(),
-        "consensus": store.consensus(pairs),
-    }
-    st.download_button(
-        "Exporter les décisions et accords JSON",
-        json.dumps(export, indent=2, ensure_ascii=False),
-        file_name="p2_review_decisions.json",
-        mime="application/json",
-    )
+    download_reviews()
     st.caption(
         "Noms déclaratifs, pas une authentification des personnes. Les corrections restent historisées. Le protocole est lié au hash de cette file; une nouvelle version ne réutilise pas silencieusement les décisions."
     )

@@ -7,7 +7,8 @@ import plotly.graph_objects as go
 import polars as pl
 import streamlit as st
 
-from dermascan.io import safe_path
+from dermascan.dashboard_inputs import audit_view, metrics_view, split_view, summary_view
+from dermascan.dashboard_review import authorized_image
 
 st.set_page_config(page_title="DermaScanAI Analytics", page_icon="🔬", layout="wide")
 st.markdown(
@@ -43,6 +44,8 @@ def load_json(filename: str, modified_ns: int):
 
 def read_json(path: Path):
     try:
+        if path.stat().st_size > 25_000_000:
+            raise ValueError("Rapport JSON trop volumineux pour l’interface (25 Mo maximum)")
         value = load_json(str(path), path.stat().st_mtime_ns)
         if not isinstance(value, (dict, list)):
             raise ValueError("Un objet ou tableau JSON est attendu")
@@ -65,26 +68,8 @@ result = None
 path = Path(metrics_file) if metrics_file else None
 if path and path.is_file():
     try:
-        candidate = read_json(path)
-        required_export = {
-            "synthetic",
-            "metrics",
-            "multiclass",
-            "calibration",
-            "subgroup_metrics",
-            "absolute_subgroup_gaps",
-            "accepted_metrics",
-            "rejection_rate",
-            "coverage",
-            "risk_coverage",
-            "limitations",
-            "model_version",
-            "dataset_version",
-            "endpoint",
-        }
-        if not isinstance(candidate, dict) or not required_export.issubset(candidate):
-            st.error("Export incomplet : sélectionner le metrics.json produit par le pipeline P2.")
-        elif bool(candidate.get("synthetic")) != (mode == "Démonstration synthétique"):
+        candidate = metrics_view(read_json(path))
+        if candidate["synthetic"] != (mode == "Démonstration synthétique"):
             st.warning(
                 "Cet export appartient à un autre espace. Choisir explicitement le mode réel ou synthétique correspondant."
             )
@@ -124,24 +109,12 @@ split = read_json(Path(split_choice)) if split_choice != "Aucun" else None
 if not audit and audits:
     audit_path = audits[0]
     audit = read_json(audit_path)
-if audit and (
-    not isinstance(audit, dict)
-    or not {
-        "total_images",
-        "readable_images",
-        "exact_duplicate_groups",
-        "near_duplicate_candidates",
-        "annotation_conflicts",
-        "errors",
-    }.issubset(audit)
-):
-    st.error("Structure du rapport d’audit invalide.")
-    audit = None
-if split and (
-    not isinstance(split, dict) or not {"counts", "request", "files", "warnings"}.issubset(split)
-):
-    st.error("Structure du manifeste de découpage invalide.")
-    split = None
+if audit:
+    try:
+        audit = audit_view(audit)
+    except ValueError as error:
+        st.error(f"Audit invalide : {error}")
+        audit = None
 if audit_path and audit_path.parent.name == "audit" and "unified-v" in str(audit_path):
     st.caption(
         "Catalogue réel unifié · HAM10000 + ISIC 2016 + PAD local · masques et fichiers macOS exclus des photographies"
@@ -151,6 +124,15 @@ if not split and splits:
     selected_split = preferred if preferred in splits else splits[0]
     split_choice = str(selected_split)
     split = read_json(selected_split)
+if split:
+    try:
+        split_view(split)
+        from dermascan.split import verify_split
+
+        split = verify_split(Path(split_choice).parent)
+    except (ValueError, KeyError, OSError) as error:
+        st.error(f"Découpage invalide ou non vérifié : {error}")
+        split = None
 
 st.subheader(page)
 if page == "Overview":
@@ -175,8 +157,13 @@ if page == "Overview":
     if audit:
         st.caption(f"Audit : {audit_path} · Lisibilité technique, pas validation clinique.")
         summary_path = audit_path.parent.parent / "data_summary.json" if audit_path else None
+        data_summary = None
         if summary_path and summary_path.is_file():
-            data_summary = read_json(summary_path)
+            try:
+                data_summary = summary_view(read_json(summary_path))
+            except ValueError as error:
+                st.error(f"Résumé invalide : {error}")
+        if data_summary:
             st.caption(
                 f"P2 0.6.0 · données source {data_summary['version']} · {data_summary['unique_readable_sha256']} fichiers photographiques uniques par SHA-256 · {data_summary['quarantined_photographs']} photographies en quarantaine"
             )
@@ -264,7 +251,7 @@ elif page in ["Dataset Explorer", "Data Quality"]:
                 if graph_mode
                 else Path("data/reviews/v0.4.0.sqlite3"),
             )
-        mask_summary = Path("reports/v0.4.0/masks/mask_audit_summary.json")
+        mask_summary = Path("reports/v0.5.0/masks/mask_audit_summary.json")
         if mode == "Résultats réels" and mask_summary.is_file():
             with st.expander("Masques : audit morphologique et limites"):
                 st.json(read_json(mask_summary))
@@ -318,11 +305,7 @@ elif page in ["Dataset Explorer", "Data Quality"]:
                         and row.get("license")
                         and row.get("usage_status") == "reviewed"
                     ):
-                        column.image(
-                            str(safe_path(root, row["image_path"])),
-                            caption=f"{row['image_id']} · {row.get('lesion_id')} · {row['original_label']}",
-                            width=400,
-                        )
+                        authorized_image(column, row, root, width=400)
                 st.caption(
                     "Consigner toute confirmation ou exclusion dans un ledger daté avec relecteur, puis générer un nouveau découpage candidat. Aucun regroupement ou retrait automatique ici."
                 )
@@ -381,7 +364,7 @@ elif page in ["Dataset Explorer", "Data Quality"]:
                     and row.get("license")
                     and row.get("usage_status") == "reviewed"
                 ):
-                    st.image(str(safe_path(root, row["image_path"])), caption=identifier, width=400)
+                    authorized_image(st, row, root, width=400)
                 else:
                     st.info("Visualisation bloquée : provenance ou autorisation à vérifier.")
 elif page == "Data Split":
@@ -418,7 +401,7 @@ elif page == "Data Split":
     else:
         if not split.get("frozen"):
             st.warning(
-                "DÉCOUPAGE CANDIDAT — revue scientifique de deux membres en attente. Ne pas lancer l’évaluation finale."
+                "DÉCOUPAGE CANDIDAT — approbations P2-A, P2-B et P3 en attente. Ne pas lancer l’évaluation finale."
             )
         st.dataframe(
             [
@@ -448,7 +431,7 @@ elif page == "Model Leaderboard":
     records = []
     for filename in sorted(reports_root.rglob("metrics.json")) if reports_root.is_dir() else []:
         try:
-            item = read_json(filename)
+            item = metrics_view(read_json(filename))
             if bool(item["synthetic"]) != (mode == "Démonstration synthétique"):
                 continue
             records.append(
@@ -464,7 +447,8 @@ elif page == "Model Leaderboard":
                     "rejection_rate": item["rejection_rate"],
                 }
             )
-        except (ValueError, KeyError, OSError):
+        except (ValueError, KeyError, OSError, TypeError) as error:
+            st.warning(f"Résultat ignoré ({filename.name}) : {error}")
             continue
     st.caption(
         "Comparer uniquement les lignes avec les mêmes références, endpoint et protocole. Temps d’inférence indisponible tant que P3 ne le fournit pas."
@@ -476,7 +460,10 @@ elif page == "Experiment Tracking":
     directory = Path(st.text_input("Stockage MLflow local", "mlruns"))
     from dermascan.tracking import local_runs
 
-    runs = local_runs(directory, mode == "Démonstration synthétique")
+    tracking_errors: list[str] = []
+    runs = local_runs(directory, mode == "Démonstration synthétique", tracking_errors)
+    for tracking_error in tracking_errors:
+        st.warning(tracking_error)
     st.write(f"{len(runs)} runs locaux dans cet espace.")
     st.caption(
         "Ouvrir MLflow avec `uv run mlflow ui --backend-store-uri ./mlruns --host 127.0.0.1`. Aucun transfert de données."
@@ -487,12 +474,12 @@ elif page == "Reports" and not result:
     for label, filename in [
         ("Clôture P2 0.6", "docs/p2/PROGRESS.md"),
         ("Analyse du graphe", "reports/v0.5.0/graph/graph_summary.json"),
-        ("Résumé des données", "reports/real/unified-v0.4.0/data_summary.json"),
+        ("Résumé des données", "reports/real/unified-v0.5.0/data_summary.json"),
         ("Priorisation des similarités", "reports/v0.4.0/review/queue_summary.json"),
-        ("Audit des masques", "reports/v0.4.0/masks/mask_audit_summary.json"),
+        ("Audit des masques", "reports/v0.5.0/masks/mask_audit_summary.json"),
         ("Performance du pipeline", "reports/v0.4.0/similarity_benchmark.json"),
         ("Avancement P2", "docs/p2/PROGRESS.md"),
-        ("Rapport scientifique", "docs/p2/REPORT_V05.md"),
+        ("Rapport scientifique", "docs/p2/REPORT_V06.md"),
         ("Corrections de l’audit", "AUDIT_CORRECTIONS.md"),
         ("Second audit", "AUDIT_CORRECTIONS_V2.md"),
         ("Guide revue humaine", "GUIDE_REVUE_HUMAINE.md"),

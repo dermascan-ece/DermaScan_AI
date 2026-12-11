@@ -90,7 +90,9 @@ def track_audit(
         return str(run.info.run_id)
 
 
-def local_runs(directory: Path, synthetic: bool) -> list[dict[str, Any]]:
+def local_runs(
+    directory: Path, synthetic: bool, errors: list[str] | None = None
+) -> list[dict[str, Any]]:
     import yaml
 
     records: list[dict[str, Any]] = []
@@ -100,7 +102,14 @@ def local_runs(directory: Path, synthetic: bool) -> list[dict[str, Any]]:
         tag = path.parent / "tags/synthetic"
         if not tag.is_file() or (tag.read_text().strip().lower() == "true") != synthetic:
             continue
-        metadata = yaml.safe_load(path.read_text(encoding="utf-8"))
+        try:
+            metadata = yaml.safe_load(path.read_text(encoding="utf-8"))
+            if not isinstance(metadata, dict) or not metadata.get("run_id"):
+                raise ValueError("métadonnées de run incomplètes")
+        except (OSError, ValueError, yaml.YAMLError) as error:
+            if errors is not None:
+                errors.append(f"Run local ignoré ({path.parent.name}) : {error}")
+            continue
         records.append(
             {
                 "run_id": metadata.get("run_id"),

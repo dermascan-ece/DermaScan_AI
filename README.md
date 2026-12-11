@@ -100,3 +100,5 @@ Projet en cours (cadrage). Version du cahier des charges : 0.1.
 ## Licence
 
 `MIT License`. Les jeux de données conservent leurs propres licences.
+
+Recette approfondie après livraison : **208 tests réussis depuis le Bureau**, corrections des parcours d’interface et des lanceurs Windows. Lire [les détails et limites](RECETTE_COMPLETE_P2.md). Les chiffres 192 et 90,65 % ci-dessus décrivent la première validation 0.6; la nouvelle mesure de couverture est 90.46 %.
