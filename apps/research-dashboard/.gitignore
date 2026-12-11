@@ -1,0 +1,9 @@
+
+# P2 research frontend and experimental builds
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+experiments/**/target/
+test-results/
+playwright-report/

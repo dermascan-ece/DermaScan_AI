@@ -104,3 +104,9 @@ Projet en cours (cadrage). Version du cahier des charges : 0.1.
 Recette approfondie après livraison : **208 tests réussis depuis le Bureau**, corrections des parcours d’interface et des lanceurs Windows. Lire [les détails et limites](RECETTE_COMPLETE_P2.md). Les chiffres 192 et 90,65 % ci-dessus décrivent la première validation 0.6; la nouvelle mesure de couverture est 90.46 %.
 
 Clôture après audit final de 8d6a338 : **234 tests réussis**, couverture 90.50 %, protocole statistique lié aux approbations, sources de paires complètes contrôlées et arrondis cohérents. Aucun changement du découpage médical. Voir [la recette actualisée](RECETTE_COMPLETE_P2.md) et [le retour GitHub / branche personnelle](RETOUR_GITHUB.md). Le push est autorisé; sa réalisation dépend du droit Write du compte connecté.
+
+## Plateforme scientifique P2 NextGen
+
+Interface de recherche distincte de P4/P5, avec API locale, graphe 2D/3D, PCA d’entraînement et revue traçable. Streamlit reste disponible.
+
+Voir [architecture](docs/nextgen/FRONTEND_ARCHITECTURE.md), [guide Windows](docs/nextgen/GUIDE_WINDOWS.md), [tests](docs/nextgen/RAPPORT_TESTS_COMPLETS.md) et [checklist](docs/nextgen/CHECKLIST_VALIDATION.md). Lanceurs dans `launchers/nextgen/`. Aucun gel ni score clinique officiel ajouté.

@@ -52,3 +52,10 @@ build/
 .runtime/
 work/
 local_paths.json
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+target/
+playwright-report/
+test-results/

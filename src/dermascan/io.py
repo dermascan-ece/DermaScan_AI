@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -23,9 +25,31 @@ def fingerprint(value: Any) -> str:
 def write_json(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     content = json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(content + "\n", encoding="utf-8")
-    temporary.replace(path)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=path.name + ".",
+            suffix=".tmp",
+            delete=False,
+        ) as stream:
+            temporary = Path(stream.name)
+            stream.write(content + "\n")
+        # Windows can briefly retain a replaced destination during concurrent writes
+        # (sharing violation / access denied). Never truncate or remove the old report.
+        for attempt in range(8):
+            try:
+                temporary.replace(path)
+                break
+            except PermissionError as error:
+                if getattr(error, "winerror", None) not in {5, 32, 33} or attempt == 7:
+                    raise
+                time.sleep(0.01 * 2**attempt)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def read_table(path: Path) -> pl.DataFrame:

@@ -1,0 +1,48 @@
+"use client";
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, FlaskConical } from "lucide-react";
+import { api } from "@/lib/api";
+export function useData<T>(path: string, enabled = true) {
+  return useQuery<T>({
+    queryKey: [path],
+    enabled,
+    queryFn: ({ signal }) => api<T>(path, signal),
+    staleTime: 5000,
+    retry: 1,
+  });
+}
+export const nf = (n: number | undefined) =>
+  n !== undefined && Number.isFinite(n) ? new Intl.NumberFormat("fr-FR").format(n) : "—";
+export function ErrorState({
+  error,
+  retry,
+}: {
+  error: Error;
+  retry: () => void;
+}) {
+  return (
+    <div role="alert" className="notice error">
+      <AlertTriangle size={20} />
+      <div>
+        <strong>Données indisponibles</strong>
+        <p>{error.message}</p>
+        <button onClick={retry}>Réessayer</button>
+      </div>
+    </div>
+  );
+}
+export function Empty({
+  title,
+  children,
+}: {
+  title: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="empty">
+      <FlaskConical size={36} />
+      <h3>{title}</h3>
+      <p>{children || "Aucune donnée vérifiée disponible dans cet espace."}</p>
+    </div>
+  );
+}

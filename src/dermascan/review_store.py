@@ -21,6 +21,10 @@ DECISIONS = (
 RELATED = {"confirmed_duplicate", "same_lesion", "same_patient"}
 
 
+class ReviewConflict(ValueError):
+    """The ledger changed since the user's last snapshot."""
+
+
 class ReviewStore:
     def __init__(self, path: Path, protocol: str):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -38,6 +42,7 @@ class ReviewStore:
         reason: str,
         confidence: float,
         timestamp: str,
+        expected_revision: int | None = None,
     ) -> dict[str, Any]:
         if (
             decision not in DECISIONS
@@ -67,6 +72,12 @@ class ReviewStore:
             "provenance": "declared_human_review_not_cryptographically_authenticated",
         }
         with closing(sqlite3.connect(self.path)) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            revision = connection.execute(
+                "SELECT COALESCE(MAX(sequence),0) FROM reviews WHERE protocol=?", (self.protocol,)
+            ).fetchone()[0]
+            if expected_revision is not None and revision != expected_revision:
+                raise ReviewConflict("Review changed; refresh the ledger before saving")
             connection.execute(
                 "INSERT INTO reviews (pair_id, reviewer, protocol, payload) VALUES (?,?,?,?)",
                 (pair_id, reviewer.strip().casefold(), self.protocol, json.dumps(record)),
@@ -74,19 +85,22 @@ class ReviewStore:
             connection.commit()
         return record
 
-    def records(self) -> list[dict[str, Any]]:
+    def snapshot(self) -> tuple[list[dict[str, Any]], int]:
         with closing(sqlite3.connect(self.path)) as connection:
-            return [
-                json.loads(row[0])
-                for row in connection.execute(
-                    "SELECT payload FROM reviews WHERE protocol=? ORDER BY sequence",
-                    (self.protocol,),
-                )
-            ]
+            rows = connection.execute(
+                "SELECT sequence,payload FROM reviews WHERE protocol=? ORDER BY sequence",
+                (self.protocol,),
+            ).fetchall()
+        return [json.loads(row[1]) for row in rows], rows[-1][0] if rows else 0
 
-    def consensus(self, pairs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def records(self) -> list[dict[str, Any]]:
+        return self.snapshot()[0]
+
+    def consensus(
+        self, pairs: list[dict[str, Any]], records: list[dict[str, Any]] | None = None
+    ) -> list[dict[str, Any]]:
         latest: dict[str, dict[str, dict[str, Any]]] = {}
-        for record in self.records():
+        for record in self.records() if records is None else records:
             latest.setdefault(record["pair_id"], {})[record["reviewer"].casefold()] = record
         results = []
         for pair in pairs:
@@ -111,10 +125,11 @@ class ReviewStore:
         return results
 
     def export(self, output: Path, pairs: list[dict[str, Any]]) -> dict[str, Any]:
+        records, _ = self.snapshot()
         result = {
             "protocol_version": self.protocol,
-            "records": self.records(),
-            "consensus": self.consensus(pairs),
+            "records": records,
+            "consensus": self.consensus(pairs, records),
         }
         write_json(output, result)
         return result
