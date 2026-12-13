@@ -110,3 +110,5 @@ Clôture après audit final de 8d6a338 : **234 tests réussis**, couverture 90.5
 Interface de recherche distincte de P4/P5, avec API locale, graphe 2D/3D, PCA d’entraînement et revue traçable. Streamlit reste disponible.
 
 Voir [architecture](docs/nextgen/FRONTEND_ARCHITECTURE.md), [guide Windows](docs/nextgen/GUIDE_WINDOWS.md), [tests](docs/nextgen/RAPPORT_TESTS_COMPLETS.md) et [checklist](docs/nextgen/CHECKLIST_VALIDATION.md). Lanceurs dans `launchers/nextgen/`. Aucun gel ni score clinique officiel ajouté.
+
+L’audit avancé reprend la base `258f136` : références scientifiques liées aux empreintes et approbations, découverte et reproduction des résultats enregistrés, pipeline fondé sur les preuves, exploration du graphe et trois populations de revue. Les [contrats d’intégration P3](docs/nextgen/REFERENCES_ET_INTEGRATION_P3.md) décrivent l’activation locale sans contourner le gel. Lire le [rapport actuel](docs/nextgen/AUDIT_EXHAUSTIF.md) pour les tests, mesures et limites. Les compteurs des paragraphes précédents sont historiques ; la consigne de cette phase est **aucun push, PR ou merge**.

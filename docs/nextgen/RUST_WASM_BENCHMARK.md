@@ -1,52 +1,23 @@
-# Expérience Rust / WebAssembly
+# Rust/WASM : expérimentation bornée, non active
 
-Le noyau union-find expérimental se trouve dans `experiments/graph-kernel`. Il n’est ni importé par l’API ni envoyé au navigateur. Le Worker JavaScript reste le parcours actif.
+Union-find équivalent sur les mêmes arêtes synthétiques : JavaScript, WASM par arête et transfert WASM par bloc. Cinq échauffements puis 31 répétitions par méthode/taille ; allocations et copie du bloc incluses. Tous les nombres de composantes sont comparés. Initialisation JavaScript par boucle, sans Array.from plus coûteux : la comparaison finale conserve cette équité. Trois tests Rust couvrent limites, dimensions et endpoints ; aucune lecture unsafe de pointeur externe.
 
-```json
-{
-  "observations": 1042,
-  "edges": 7030,
-  "components": 52,
-  "python_networkx_p50_ms": 6.539850000990555,
-  "wasm_bytes": 24399,
-  "wasm_startup_ms": 1.8751999999999995,
-  "wasm_memory_bytes": 1179648,
-  "results": {
-    "javascript": {
-      "p50_ms": 0.15380000000000393,
-      "p95_ms": 0.6430000000000007
-    },
-    "wasm_including_per_edge_transfer": {
-      "p50_ms": 0.18189999999999884,
-      "p95_ms": 0.5719000000000136
-    }
-  },
-  "note": "Python NetworkX and JS union-find implement connectivity; JS vs WASM includes each edge crossing the boundary. Runtime differences and implementation differences are explicit.",
-  "production_wasm_retained": false,
-  "decision": "Use the JS Worker for layout; connectivity is not the measured interactive bottleneck. A microbenchmark win alone does not justify a second active kernel."
-}
-```
+| Nœuds | Méthode | Médiane ms | p95 ms | Entrée octets | Mémoire WASM octets |
+|---:|---|---:|---:|---:|---:|
+| 1000 | javascript | 0.0107 | 0.0443 | 7960 | 1114112 |
+| 1000 | wasm_per_edge | 0.0376 | 0.2161 | 7960 | 1179648 |
+| 1000 | wasm_bulk | 0.0099 | 0.0147 | 7960 | 1179648 |
+| 5000 | javascript | 0.0916 | 0.1442 | 39800 | 1179648 |
+| 5000 | wasm_per_edge | 0.0715 | 0.3594 | 39800 | 1179648 |
+| 5000 | wasm_bulk | 0.0431 | 0.0553 | 39800 | 1245184 |
+| 10000 | javascript | 0.0797 | 0.1232 | 79600 | 1245184 |
+| 10000 | wasm_per_edge | 0.1467 | 0.1891 | 79600 | 1310720 |
+| 10000 | wasm_bulk | 0.0336 | 0.0449 | 79600 | 1441792 |
+| 25000 | javascript | 0.21 | 0.3911 | 199000 | 1441792 |
+| 25000 | wasm_per_edge | 0.4034 | 0.4482 | 199000 | 1441792 |
+| 25000 | wasm_bulk | 0.0905 | 0.1272 | 199000 | 1966080 |
+| 50000 | javascript | 0.4613 | 0.5661 | 398000 | 1966080 |
+| 50000 | wasm_per_edge | 0.8351 | 2.0029 | 398000 | 2228224 |
+| 50000 | wasm_bulk | 0.314 | 0.6317 | 398000 | 2228224 |
 
-Les 7 030 liens sont convertis en indices entiers sans identifiants originaux. Les trois implémentations trouvent les mêmes 52 composantes sur 1 042 nœuds. Python NetworkX emploie une autre implémentation et un autre runtime : ce n’est pas un classement universel des langages. Le résultat WASM inclut l’appel JS→WASM pour chaque arête. Le module mesure 24 399 octets ; la mémoire indiquée est sa mémoire linéaire, pas la mémoire totale du navigateur.
-
-Exécutés : `cargo test` (2 tests), `cargo fmt --check`, `cargo clippy -- -D warnings`, compilation release `wasm32-unknown-unknown`, instanciation V8 et comparaison différentielle sur 100 passages. Entrées hors bornes rejetées. Aucune dépendance tierce dans ce crate. La médiane JS est meilleure : la maintenance d’un second noyau actif n’est pas justifiée.
-
-Reproduction depuis la racine du code avec données configurées :
-
-```powershell
-.venv\Scripts\python.exe scripts/prepare-wasm-benchmark.py
-cargo test --manifest-path experiments/graph-kernel/Cargo.toml
-cargo fmt --manifest-path experiments/graph-kernel/Cargo.toml --check
-cargo clippy --manifest-path experiments/graph-kernel/Cargo.toml -- -D warnings
-rustup target add wasm32-unknown-unknown
-cargo build --manifest-path experiments/graph-kernel/Cargo.toml --target wasm32-unknown-unknown --release
-node scripts/benchmark-wasm.mjs
-```
-
-Non exécutés : Criterion, proptest, fuzzing, cargo-audit et tests wasm-bindgen dans les quatre navigateurs. Aucun module Rust actif n’est livré comme validé pour le navigateur ; l’expérience V8 ne vaut pas une certification multi-moteur. Les sources sont conservées pour expliquer la décision, les binaires target sont exclus.
-
-Pour reproduire depuis une livraison utilisant local_paths.json, définir d’abord la racine :
-
-```powershell
-$env:DERMASCAN_DATA_HOME = (Get-Content local_paths.json -Raw | ConvertFrom-Json).data_home
-```
+Module : 25646 octets. La mémoire linéaire est mesurée ; ces valeurs ne sont pas la mémoire totale du navigateur. Le benchmark Node n’inclut pas le démarrage du Worker ou du GPU. Le transfert par bloc réduit le coût d’appels, mais le calcul de connexité n’est pas le goulot d’étranglement du parcours actuel : ce micro-gain ne justifie pas une dépendance runtime supplémentaire. Le Worker JavaScript du produit reste actif, aucun module WASM chargé par l’interface.

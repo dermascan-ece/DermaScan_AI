@@ -59,3 +59,6 @@ out/
 target/
 playwright-report/
 test-results/
+!apps/research-dashboard/src/app/reports/
+!apps/research-dashboard/src/app/reports/page.tsx
+.hypothesis/

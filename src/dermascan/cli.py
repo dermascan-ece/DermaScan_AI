@@ -525,6 +525,15 @@ def schema_command(output: Path) -> None:
     write_json(output, EvaluationExport.model_json_schema())
 
 
+@app.command("activate-research-reference")
+def activate_research_reference(root: Path, registry: ExistingFile) -> None:
+    """Activer des références existantes après validation; ne crée aucune approbation."""
+    from dermascan.scientific_references import ReferenceRegistry, activate
+
+    value = ReferenceRegistry.model_validate_json(registry.read_text(encoding="utf-8"))
+    console.print_json(data=activate(root, value))
+
+
 def main() -> None:
     import zipfile
 

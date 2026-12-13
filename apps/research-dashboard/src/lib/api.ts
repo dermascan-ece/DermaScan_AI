@@ -1,3 +1,4 @@
+import { validatePayload } from "./contracts";
 export type Mode = "real" | "synthetic";
 export type Row = {
   id: string;
@@ -47,11 +48,14 @@ export type Graph = {
     bridge?: boolean;
   }[];
   edges: [number, number][];
+  bridge_edges?: [number, number][];
   layout_semantics: string;
   synthetic: boolean;
   coordinates?: number[][];
   explained_variance_ratio?: number[];
   features?: string[];
+  component_total_nodes?: number;
+  has_more?: boolean;
 };
 export type Pair = {
   id: string;
@@ -62,6 +66,7 @@ export type Pair = {
   decision: string | null;
 };
 export type Reviews = {
+  protocol_token: string;
   items: Pair[];
   total: number;
   revision: number;
@@ -81,6 +86,7 @@ export type Step = {
   evidence: string;
 };
 export type ScientificResult = {
+  synthetic: boolean;
   metrics: Record<string, number | null>;
   multiclass: { class_order: string[]; confusion_matrix: number[][] };
   calibration: {
@@ -95,9 +101,9 @@ export type ScientificResult = {
   confidence_intervals: unknown;
   subgroup_metrics: unknown;
   limitations: string[];
-  curves: {
-    roc: { fpr: number[]; tpr: number[] };
-    precision_recall: { precision: number[]; recall: number[] };
+  curves?: {
+    roc?: { fpr: number[]; tpr: number[] };
+    precision_recall?: { precision: number[]; recall: number[] };
   };
   risk_coverage: { coverage: number; risk: number }[];
   rejection_rate: number;
@@ -107,26 +113,39 @@ export async function api<T>(
   path: string,
   signal?: AbortSignal,
   body?: unknown,
+  reference?: string,
 ): Promise<T> {
   const response = await fetch("/api/v1/" + path, {
     signal,
-    headers: body
-      ? { "Content-Type": "application/json", "X-P2-Research": "1" }
-      : undefined,
+    headers: {
+      ...(body
+        ? { "Content-Type": "application/json", "X-P2-Research": "1" }
+        : {}),
+      ...(reference && path.includes("mode=real")
+        ? { "X-P2-Reference": reference }
+        : {}),
+    },
     method: body ? "POST" : "GET",
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
   });
   if (!response.ok) {
     let msg = "Le moteur local ne répond pas.";
+    let code = "";
     try {
-      msg = (await response.json()).error.message;
+      const error = (await response.json()).error;
+      msg = error.message;
+      code = error.code;
     } catch {}
     throw new Error(
       response.status === 409
-        ? "Conflit de session : rafraîchir avant de sauvegarder."
+        ? code === "reference_changed"
+          ? "Référence scientifique modifiée : actualiser la vue."
+          : "Conflit de session : rafraîchir avant de sauvegarder."
         : msg,
     );
   }
-  return response.json() as Promise<T>;
+  const value = await response.json();
+  if (!body) validatePayload(path, value);
+  return value as T;
 }

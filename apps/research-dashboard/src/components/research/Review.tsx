@@ -4,7 +4,13 @@ import dynamic from "next/dynamic";
 import { api, type Mode, type Reviews } from "@/lib/api";
 import { useData, ErrorState, Empty } from "./shared";
 import { Download } from "lucide-react";
+import { useReference, referenceUrl } from "./ReferenceGate";
 export default function Review({ mode }: { mode: Mode }) {
+  const reference = useReference();
+  const [population, setPopulation] = useState("historical"),
+    [priority, setPriority] = useState("all"),
+    [search, setSearch] = useState(""),
+    [ownPending, setOwnPending] = useState(false);
   const [page, setPage] = useState(1),
     [status, setStatus] = useState("all"),
     [reviewer, setReviewer] = useState(""),
@@ -15,12 +21,12 @@ export default function Review({ mode }: { mode: Mode }) {
     [zoom, setZoom] = useState(1),
     [confidence, setConfidence] = useState(0.5);
   const q = useData<Reviews>(
-    `reviews?mode=${mode}&page=${page}&size=1&status=${status}`,
+    `reviews?mode=${mode}&population=${population}&page=${page}&size=1&status=${status}&level=${priority}&search=${encodeURIComponent(search)}&reviewer=${encodeURIComponent(reviewer)}&own_pending=${ownPending}`,
   );
   useEffect(() => {
     setPage(1);
     setMessage("");
-  }, [mode, status]);
+  }, [mode, population, status, priority, search, ownPending]);
   const pair = q.data?.items[0];
   const history = useData<{
     items: {
@@ -31,29 +37,57 @@ export default function Review({ mode }: { mode: Mode }) {
     }[];
     individual_reviewed_pairs: number;
   }>(
-    `reviews/history?mode=${mode}&pair_id=${pair?.id ?? ""}&reviewer=${encodeURIComponent(reviewer)}`,
+    `reviews/history?mode=${mode}&population=${population}&pair_id=${pair?.id ?? ""}&reviewer=${encodeURIComponent(reviewer)}`,
     !!pair,
   );
   useEffect(() => {
-    const key = `p2-review-page-${mode}`;
+    const key = `p2-review-page-${mode}-${population}`;
     const saved = sessionStorage.getItem(key);
     if (saved) setPage(Number(saved) || 1);
-  }, [mode]);
+  }, [mode, population]);
   useEffect(() => {
-    if (pair) sessionStorage.setItem(`p2-review-page-${mode}`, String(page));
-  }, [page, mode, pair]);
+    if (pair)
+      sessionStorage.setItem(
+        `p2-review-page-${mode}-${population}`,
+        String(page),
+      );
+  }, [page, mode, population, pair]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.altKey && e.key === "ArrowRight") {
+        e.preventDefault();
+        setPage((p) => Math.min(q.data?.total ?? 1, p + 1));
+      }
+      if (e.altKey && e.key === "ArrowLeft") {
+        e.preventDefault();
+        setPage((p) => Math.max(1, p - 1));
+      }
+      if (e.altKey && e.key === "0") {
+        e.preventDefault();
+        setZoom(1);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [q.data?.total]);
   async function save() {
     if (!q.data || !pair) return;
     setBusy(true);
     try {
-      await api("reviews?mode=" + mode, undefined, {
-        pair_id: pair.id,
-        reviewer,
-        decision,
-        reason,
-        confidence,
-        revision: q.data.revision,
-      });
+      await api(
+        "reviews?mode=" + mode + "&population=" + population,
+        undefined,
+        {
+          pair_id: pair.id,
+          reviewer,
+          decision,
+          reason,
+          confidence,
+          revision: q.data.revision,
+          protocol_token: q.data.protocol_token,
+        },
+        reference,
+      );
       setMessage(
         "Revue enregistrée. Identité déclarative ; aucune approbation automatique.",
       );
@@ -91,6 +125,48 @@ export default function Review({ mode }: { mode: Mode }) {
             </div>
           </div>
           <div className="filters">
+            <label>
+              Population
+              <select
+                value={population}
+                onChange={(e) => setPopulation(e.target.value)}
+              >
+                <option value="historical">Similarités historiques</option>
+                <option value="structural">Liens critiques du graphe</option>
+                <option value="cross">
+                  Candidats inter-datasets autorisés
+                </option>
+              </select>
+            </label>
+            <label>
+              Priorité
+              <select
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+              >
+                {["all", "A", "B", "C", "D"].map((v) => (
+                  <option key={v} value={v}>
+                    {v === "all" ? "Toutes" : v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Rechercher une paire
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Pseudonyme ou priorité"
+              />
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={ownPending}
+                onChange={(e) => setOwnPending(e.target.checked)}
+              />
+              Non examinées par mon nom déclaré
+            </label>
             <label>
               État
               <select
@@ -130,7 +206,10 @@ export default function Review({ mode }: { mode: Mode }) {
                             ? "Forme géométrique de démonstration"
                             : "Image autorisée sans métadonnées EXIF"
                         }
-                        src={`/api/v1/images/${id}?mode=${mode}`}
+                        src={referenceUrl(
+                          `/api/v1/images/${id}?mode=${mode}&purpose=review&population=${population}`,
+                          reference,
+                        )}
                         style={{ transform: `scale(${zoom})` }}
                       />
                     </div>
@@ -205,6 +284,10 @@ export default function Review({ mode }: { mode: Mode }) {
             <Empty title="Aucune paire dans ce filtre" />
           )}
           <p role="status">{message}</p>
+          <p className="muted">
+            Raccourcis : Alt + flèches pour naviguer, Alt + 0 pour réinitialiser
+            le zoom. Les filtres portent sur la population entière.
+          </p>
           <details className="panel">
             <summary>Historique de la paire et avancement individuel</summary>
             <p>
@@ -244,7 +327,10 @@ export default function Review({ mode }: { mode: Mode }) {
             {mode === "synthetic" && (
               <a
                 className="button secondary"
-                href="/api/v1/reviews/export?mode=synthetic"
+                href={
+                  "/api/v1/reviews/export?mode=synthetic&population=" +
+                  population
+                }
                 download="synthetic-review.json"
               >
                 Exporter la démo <Download size={15} />

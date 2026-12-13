@@ -29,15 +29,50 @@ export default function Chart({
   useEffect(() => {
     if (!ref.current) return;
     const chart = echarts.init(ref.current);
-    chart.setOption({
-      ...option,
-      animation: false,
-      textStyle: { fontFamily: "Arial", color: "#9aaeb8" },
+    const apply = () => {
+      const color =
+        document.documentElement.dataset.theme === "light"
+          ? "#334a57"
+          : "#b9c9d2";
+      const line =
+        getComputedStyle(document.documentElement)
+          .getPropertyValue("--line")
+          .trim() || "#263944";
+      const styleAxis = (value: unknown): unknown => {
+        if (Array.isArray(value)) return value.map(styleAxis);
+        if (!value || typeof value !== "object") return value;
+        const axis = value as Record<string, unknown>;
+        return {
+          ...axis,
+          axisLabel: { ...(axis.axisLabel as object), color },
+          splitLine: {
+            ...(axis.splitLine as object),
+            lineStyle: { color: line },
+          },
+        };
+      };
+      chart.setOption({
+        ...option,
+        animation: false,
+        xAxis: styleAxis(option.xAxis),
+        yAxis: styleAxis(option.yAxis),
+        textStyle: {
+          fontFamily: "Arial",
+          color,
+        },
+      });
+    };
+    apply();
+    const theme = new MutationObserver(apply);
+    theme.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
     });
     const resize = new ResizeObserver(() => chart.resize());
     resize.observe(ref.current);
     return () => {
       resize.disconnect();
+      theme.disconnect();
       chart.dispose();
     };
   }, [option]);

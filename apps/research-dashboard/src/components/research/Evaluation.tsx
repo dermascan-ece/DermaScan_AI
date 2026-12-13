@@ -4,28 +4,67 @@ import dynamic from "next/dynamic";
 import { api, type Mode, type ScientificResult } from "@/lib/api";
 import { useData, ErrorState, Empty } from "./shared";
 import { FlaskConical } from "lucide-react";
+import { useState } from "react";
+import { scientificDisplay, PIPELINE_LABELS } from "@/lib/scientific-display";
 const Chart = dynamic(() => import("@/components/Chart"), { ssr: false });
 export default function Evaluation({ mode }: { mode: Mode }) {
-  const q = useData<{ status: string; result?: ScientificResult }>(
-    "evaluation?mode=" + mode,
-  );
+  const [selected, setSelected] = useState("M0");
+  const q = useData<{
+    status: string;
+    synthetic: boolean;
+    result?: ScientificResult;
+    models?: {
+      name: string;
+      status: string;
+      reason?: string;
+      result?: ScientificResult;
+    }[];
+  }>("evaluation?mode=" + mode);
   if (q.isError)
     return <ErrorState error={q.error} retry={() => q.refetch()} />;
-  const result = q.data?.result;
+  if (q.isPending)
+    return (
+      <p role="status">Vérification des résultats et de leur provenance…</p>
+    );
+  const candidate =
+    mode === "synthetic"
+      ? q.data?.result
+      : q.data?.models?.find(
+          (m) => m.name === selected && m.status === "verified",
+        )?.result;
+  let result: ScientificResult | undefined;
+  try {
+    if (q.data?.synthetic !== (mode === "synthetic"))
+      throw new Error("Résultat dans un espace de données incompatible.");
+    if (candidate) {
+      result = scientificDisplay(candidate);
+      if (result.synthetic !== (mode === "synthetic"))
+        throw new Error(
+          "Résultat synthétique interdit dans l’espace officiel.",
+        );
+    }
+  } catch (e) {
+    return <ErrorState error={e as Error} retry={() => q.refetch()} />;
+  }
   if (!result)
     return (
       <>
         <div className="model-list">
-          {[
-            "M0 / Référence",
-            "M1 / CNN",
-            "M2 / Vision Transformer",
-            "M3 / PanDerm",
-          ].map((n) => (
-            <section className="panel" key={n}>
+          {(q.data?.models ?? []).map((model) => (
+            <section className="panel" key={model.name}>
               <FlaskConical />
-              <h3>{n}</h3>
-              <span className="tag">Non évalué</span>
+              <h3>{model.name}</h3>
+              <span className="tag">
+                {model.status === "not_evaluated"
+                  ? "Non évalué"
+                  : (PIPELINE_LABELS[model.status] ?? "État non reconnu")}
+              </span>
+              {model.status === "verified" && (
+                <button onClick={() => setSelected(model.name)}>
+                  Ouvrir les résultats validés
+                </button>
+              )}
+              {model.reason && <p>{model.reason}</p>}
             </section>
           ))}
         </div>
@@ -35,13 +74,30 @@ export default function Evaluation({ mode }: { mode: Mode }) {
         </Empty>
       </>
     );
-  const roc = result.curves.roc;
+  const roc = result.curves?.roc;
+  const pr = result.curves?.precision_recall;
   return (
     <>
       <div className="notice demo">
-        Résultats du modèle entraîné sur données synthétiques par le moteur
-        Python. Aucun score clinique.
+        {mode === "synthetic"
+          ? "Résultats du modèle entraîné sur données synthétiques par le moteur Python. Aucun score clinique."
+          : "Résultats officiels enregistrés, liés au protocole, au modèle et à la réserve de calibration approuvés."}
       </div>
+      {mode === "real" && (
+        <label>
+          Modèle évalué
+          <select
+            value={selected}
+            onChange={(e) => setSelected(e.target.value)}
+          >
+            {q.data?.models?.map((m) => (
+              <option key={m.name} value={m.name}>
+                {m.name} · {PIPELINE_LABELS[m.status] ?? m.status}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <section className="stats-strip">
         {[
           "sensitivity",
@@ -54,7 +110,7 @@ export default function Evaluation({ mode }: { mode: Mode }) {
           <div key={k}>
             <span>{k}</span>
             <strong>
-              {result.metrics[k] === null
+              {result.metrics[k] == null
                 ? "—"
                 : Number(result.metrics[k]).toFixed(3)}
             </strong>
@@ -64,22 +120,30 @@ export default function Evaluation({ mode }: { mode: Mode }) {
       <div className="two-columns">
         <section className="panel">
           <h3>ROC descriptive</h3>
-          <Chart
-            label="Courbe ROC du modèle synthétique"
-            option={{
-              grid: { left: 45, right: 20, bottom: 40 },
-              xAxis: { type: "value", min: 0, max: 1 },
-              yAxis: { type: "value", min: 0, max: 1 },
-              series: [
-                {
-                  type: "line",
-                  data: roc.fpr.map((x, i) => [x, roc.tpr[i]]),
-                  showSymbol: false,
-                  lineStyle: { color: "#4fcdb3" },
-                },
-              ],
-            }}
-          />
+          {roc ? (
+            <Chart
+              label={
+                mode === "synthetic"
+                  ? "Courbe ROC du modèle synthétique"
+                  : "Courbe ROC officielle descriptive"
+              }
+              option={{
+                grid: { left: 45, right: 20, bottom: 40 },
+                xAxis: { type: "value", min: 0, max: 1 },
+                yAxis: { type: "value", min: 0, max: 1 },
+                series: [
+                  {
+                    type: "line",
+                    data: roc.fpr.map((x, i) => [x, roc.tpr[i]]),
+                    showSymbol: false,
+                    lineStyle: { color: "#4fcdb3" },
+                  },
+                ],
+              }}
+            />
+          ) : (
+            <Empty title="ROC non définie pour cette cohorte" />
+          )}
         </section>
         <section className="panel">
           <h3>Risque – couverture</h3>
@@ -104,24 +168,29 @@ export default function Evaluation({ mode }: { mode: Mode }) {
       <div className="two-columns">
         <section className="panel">
           <h3>Précision – rappel</h3>
-          <Chart
-            label="Courbe précision rappel synthétique"
-            option={{
-              grid: { left: 45, right: 20, bottom: 40 },
-              xAxis: { type: "value", min: 0, max: 1 },
-              yAxis: { type: "value", min: 0, max: 1 },
-              series: [
-                {
-                  type: "line",
-                  showSymbol: false,
-                  data: result.curves.precision_recall.recall.map((x, i) => [
-                    x,
-                    result.curves.precision_recall.precision[i],
-                  ]),
-                },
-              ],
-            }}
-          />
+          {pr ? (
+            <Chart
+              label={
+                mode === "synthetic"
+                  ? "Courbe précision rappel synthétique"
+                  : "Courbe précision rappel officielle descriptive"
+              }
+              option={{
+                grid: { left: 45, right: 20, bottom: 40 },
+                xAxis: { type: "value", min: 0, max: 1 },
+                yAxis: { type: "value", min: 0, max: 1 },
+                series: [
+                  {
+                    type: "line",
+                    showSymbol: false,
+                    data: pr.recall.map((x, i) => [x, pr.precision[i]]),
+                  },
+                ],
+              }}
+            />
+          ) : (
+            <Empty title="Précision rappel non définie pour cette cohorte" />
+          )}
         </section>
         <section className="panel">
           <h3>Calibration après ajustement</h3>
@@ -149,7 +218,11 @@ export default function Evaluation({ mode }: { mode: Mode }) {
         </section>
       </div>
       <section className="panel">
-        <h3>Matrice de confusion synthétique</h3>
+        <h3>
+          {mode === "synthetic"
+            ? "Matrice de confusion synthétique"
+            : "Matrice de confusion officielle"}
+        </h3>
         <Chart
           label="Matrice de confusion, valeurs disponibles en texte ci-dessous"
           option={{

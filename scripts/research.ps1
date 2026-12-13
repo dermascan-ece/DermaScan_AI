@@ -25,6 +25,7 @@ $env:DERMASCAN_RESEARCH_STATE=Join-Path $taskCode '.runtime/research'
 $env:PLAYWRIGHT_BASE_URL="http://127.0.0.1:$Port"
 $env:MLFLOW_ENABLE_SYSTEM_METRICS_LOGGING='false'
 $env:DVC_NO_ANALYTICS='1'
+$env:UV_LINK_MODE='copy'
 function Invoke-Checked([string]$Executable, [string[]]$Arguments) {
     & $Executable @Arguments
     if ($LASTEXITCODE -ne 0) { throw "Echec de $Executable (code $LASTEXITCODE)." }
@@ -60,8 +61,9 @@ try {
         }
         Tests {
             Require-Python
+            $taskTestTemporary=Join-Path ([IO.Path]::GetTempPath()) ('dermascan-nextgen-'+[Guid]::NewGuid().ToString('N'))
             Set-Location -LiteralPath $taskData
-            Invoke-Checked $taskPython @('-m','pytest',(Join-Path $taskCode 'tests/p2'),(Join-Path $taskCode 'tests/real'),"--basetemp=$taskCode/.runtime/pytest-temp",'--cov=dermascan',"--cov-report=json:$taskProof/nextgen-coverage.json","--junitxml=$taskProof/nextgen-final.xml")
+            Invoke-Checked $taskPython @('-m','pytest',(Join-Path $taskCode 'tests/p2'),(Join-Path $taskCode 'tests/real'),"--basetemp=$taskTestTemporary",'--cov=dermascan',"--cov-report=json:$taskProof/nextgen-coverage.json","--junitxml=$taskProof/nextgen-final.xml")
             Set-Location -LiteralPath $taskCode
             Invoke-Checked $taskPython @('-m','ruff','check','src','tests','scripts')
             Invoke-Checked $taskPython @('-m','mypy')

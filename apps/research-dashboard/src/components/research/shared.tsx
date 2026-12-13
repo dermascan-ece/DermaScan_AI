@@ -2,17 +2,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, FlaskConical } from "lucide-react";
 import { api } from "@/lib/api";
+import { useReference } from "./ReferenceGate";
 export function useData<T>(path: string, enabled = true) {
+  const reference = useReference();
   return useQuery<T>({
-    queryKey: [path],
+    queryKey: [path, reference],
     enabled,
-    queryFn: ({ signal }) => api<T>(path, signal),
+    queryFn: ({ signal }) => api<T>(path, signal, undefined, reference),
     staleTime: 5000,
     retry: 1,
   });
 }
 export const nf = (n: number | undefined) =>
-  n !== undefined && Number.isFinite(n) ? new Intl.NumberFormat("fr-FR").format(n) : "—";
+  n !== undefined && Number.isFinite(n)
+    ? new Intl.NumberFormat("fr-FR").format(n)
+    : "—";
 export function ErrorState({
   error,
   retry,

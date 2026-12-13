@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import zipfile
 from pathlib import Path
@@ -41,6 +42,7 @@ PROOFS = [
     "nextgen-lighthouse-desktop.json",
     "nextgen-manual-receipt.json",
     "nextgen-data-validation-public.json",
+    "nextgen-data-fast.json",
     "nextgen-launchers-receipt.json",
     "nextgen-openapi.json",
     "nextgen-dependency-licenses.json",
@@ -54,6 +56,77 @@ PROOFS = [
     "nextgen-benchmark-guard.json",
 ]
 
+# Explicit public evidence only; never collect runtime directories or review/data records.
+PROOFS += [
+    "advanced-" + name
+    for name in [
+        "baseline-python.xml",
+        "baseline-python-exit.txt",
+        "baseline-coverage.json",
+        "baseline-vitest.log",
+        "baseline-playwright.json",
+        "python.log",
+        "python.xml",
+        "coverage.json",
+        "latest-reference-tests.log",
+        "vitest.log",
+        "typescript.log",
+        "build.log",
+        "ruff.txt",
+        "mypy.log",
+        "python-mutations.json",
+        "stryker.json",
+        "stryker.log",
+        "api-before.json",
+        "api-after.json",
+        "api-profile-before.json",
+        "api-profile-after.json",
+        "api-comparison.json",
+        "api-fair-protocol.json",
+        "api-fair.log",
+        "api-fair-exit.txt",
+        "data-coherence.json",
+        "reference-activation.json",
+        "gpu.json",
+        "gpu-raw-isolated.json",
+        "background-headed.json",
+        "background-native.json",
+        "background-native-exit.txt",
+        "background-native.log",
+        "wasm-bulk.json",
+        "rust-tests.log",
+        "rust-clippy.log",
+        "semgrep.json",
+        "semgrep.log",
+        "gitleaks-history.json",
+        "gitleaks-history.log",
+        "gitleaks-working.json",
+        "gitleaks-working.log",
+        "cargo-audit.json",
+        "zap.json",
+        "lighthouse.json",
+        "browser-smoke.json",
+        "manual-receipt.json",
+        "presentation.json",
+        "browser-stability.json",
+        "python-stability.json",
+        "stability-summary.json",
+        "launcher-receipt.json",
+        "validation-summary.json",
+        "tested-source.json",
+        "patch-verification.json",
+        "desktop-install-initial-failed.log",
+        "desktop-tests-interrupted.log",
+        "desktop-launch.log",
+        "desktop-classic.log",
+        "desktop-verify.log",
+        "desktop-benchmark.log",
+        "desktop-security.log",
+        "launchers-driver.log",
+        "launchers-stderr-warning.log",
+    ]
+]
+
 
 def digest(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
@@ -64,7 +137,7 @@ def write_zip(path: Path, items: dict[str, bytes]) -> None:
         for name, value in sorted(items.items()):
             if Path(name).is_absolute() or ".." in Path(name).parts:
                 raise ValueError("Unsafe archive path")
-            info = zipfile.ZipInfo(name, date_time=(2026, 12, 11, 0, 0, 0))
+            info = zipfile.ZipInfo(name, date_time=(2026, 12, 13, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o100644 << 16
             archive.writestr(info, value)
@@ -78,7 +151,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--build", type=Path, default=ROOT / "apps/research-dashboard/out")
     parser.add_argument("--verification", type=Path, default=ROOT / "reports/verification")
-    parser.add_argument("--base", default="18e2da110a9499d885c26107190ac7eb87c5c847")
+    parser.add_argument("--base", default="258f13683b1c05490be2b46d8eb7a0437e0195ea")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     for name in ["nextgen-desktop-install-final2-exit.txt", "nextgen-desktop-tests-final-exit.txt"]:
@@ -112,7 +185,10 @@ def main() -> None:
             raise ValueError("Unexpected data/model/key file in source")
         if Path(name).suffix.lower() in {".jpg", ".jpeg", ".png"} and not (
             name.startswith(
-                "apps/research-dashboard/e2e/accessibility.spec.ts-snapshots/synthetic-home-"
+                (
+                    "apps/research-dashboard/e2e/accessibility.spec.ts-snapshots/synthetic-home-",
+                    "apps/research-dashboard/e2e/visual.spec.ts-snapshots/synthetic-workspace-",
+                )
             )
         ):
             raise ValueError(
@@ -124,6 +200,17 @@ def main() -> None:
         for p in args.build.rglob("*")
         if p.is_file()
     }
+    receipt = json.loads(
+        (args.verification / "advanced-launcher-receipt.json").read_text(encoding="utf-8-sig")
+    )
+    if not receipt.get("complete") or not receipt.get("all_passed"):
+        raise ValueError("The seven-launcher acceptance is not complete")
+    tested = json.loads((args.verification / "advanced-tested-source.json").read_text())
+    for name, expected in tested["source_hashes"].items():
+        if name not in source or digest(source[name]) != expected:
+            raise ValueError("Committed runtime differs from the tested Desktop source")
+    if {name: digest(value) for name, value in built.items()} != tested["build_hashes"]:
+        raise ValueError("Production build differs from the tested Desktop build")
     if "apps/research-dashboard/out/index.html" not in built:
         raise ValueError("Production build missing")
     manifest = {
@@ -140,10 +227,16 @@ def main() -> None:
     roots = [str(ROOT), str(args.build.resolve().parents[2]), os.environ.get("USERPROFILE", "")]
 
     def public_text(value: bytes) -> bytes:
-        text = value.decode("utf-8-sig")
+        text = value.decode(
+            "utf-16" if value.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+        )
+        marker = (
+            "&lt;LOCAL&gt;" if text.lstrip().startswith(("<?xml", "<testsuites")) else "<LOCAL>"
+        )
         for path in filter(None, roots):
             for representation in [path.replace("\\", "\\\\"), path, path.replace("\\", "/")]:
-                text = text.replace(representation, "<LOCAL>")
+                text = text.replace(representation, marker)
+        text = re.sub(r"(?i)(apikey[=:%\s]+)[a-z0-9_-]+", r"\1<REDACTED>", text)
         return text.encode("utf-8")
 
     public = {}
@@ -161,6 +254,17 @@ def main() -> None:
                 )
     for path in (ROOT / "docs/nextgen").glob("*.md"):
         public["documents/" + path.name] = public_text(path.read_bytes())
+    for theme in ["dark", "light"]:
+        for index in range(8):
+            path = args.verification / f"advanced-{index}-{theme}.png"
+            if not path.is_file():
+                raise ValueError("A required synthetic workspace capture is missing")
+            public["captures/" + path.name] = path.read_bytes()
+    for path in sorted((args.verification / "lighthouse-advanced").glob("page-*-run-*.json")):
+        public["verification/lighthouse-advanced/" + path.name] = public_text(path.read_bytes())
+    memory_plot = args.verification / "advanced-memory.png"
+    if memory_plot.is_file():
+        public["captures/advanced-memory.png"] = memory_plot.read_bytes()
     before = args.verification / "browser-v06/overview-0.jpg"
     after = args.verification / "nextgen-real-home.png"
     if after.is_file():

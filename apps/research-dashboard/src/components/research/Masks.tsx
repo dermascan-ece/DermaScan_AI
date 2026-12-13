@@ -3,8 +3,10 @@ import { useState } from "react";
 import dynamic from "next/dynamic";
 import { api, type Mode } from "@/lib/api";
 import { useData, ErrorState, Empty } from "./shared";
+import { useReference, referenceUrl } from "./ReferenceGate";
 
 export default function Masks({ mode }: { mode: Mode }) {
+  const reference = useReference();
   const q = useData<{
     summary: unknown;
     detail?: {
@@ -73,7 +75,10 @@ export default function Masks({ mode }: { mode: Mode }) {
           <div className="mask-overlay">
             <div style={{ transform: `scale(${zoom})` }}>
               <img
-                src={`/api/v1/images/${q.data.image}?mode=${mode}`}
+                src={referenceUrl(
+                  `/api/v1/images/${q.data.image}?mode=${mode}`,
+                  reference,
+                )}
                 alt={
                   mode === "synthetic"
                     ? "Forme originale synthétique"
@@ -83,7 +88,10 @@ export default function Masks({ mode }: { mode: Mode }) {
               <img
                 className="mask-layer"
                 style={{ opacity }}
-                src={`/api/v1/images/${q.data.image}?mode=${mode}&mask=true&contour=${contour}`}
+                src={referenceUrl(
+                  `/api/v1/images/${q.data.image}?mode=${mode}&mask=true&contour=${contour}`,
+                  reference,
+                )}
                 alt={
                   mode === "synthetic"
                     ? "Masque synthétique"

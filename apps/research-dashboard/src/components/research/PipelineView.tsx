@@ -1,12 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { api, type Step } from "@/lib/api";
+import { api, type Step, type Mode } from "@/lib/api";
+import { PIPELINE_LABELS } from "@/lib/scientific-display";
 import { useData, ErrorState } from "./shared";
 import { Check, Activity } from "lucide-react";
 const Pipeline = dynamic(() => import("@/components/Pipeline"), { ssr: false });
-export default function PipelineView() {
-  const q = useData<{ steps: Step[] }>("pipeline");
+export default function PipelineView({ mode = "real" }: { mode?: Mode }) {
+  const q = useData<{ steps: Step[] }>("pipeline?mode=" + mode);
   return (
     <>
       {q.isError ? (
@@ -26,21 +27,20 @@ export default function PipelineView() {
                 <section className="panel" key={s.id}>
                   <span
                     className={
-                      s.status === "artifact_present"
+                      ["verified", "approved", "frozen"].includes(s.status)
                         ? "status-line"
                         : "status-line pending"
                     }
                   >
-                    {s.status === "artifact_present" ? (
+                    {["verified", "approved", "frozen"].includes(s.status) ? (
                       <Check size={16} />
                     ) : (
                       <Activity size={16} />
                     )}{" "}
-                    {s.status === "artifact_present"
-                      ? "Artefact présent"
-                      : "En attente"}
+                    {PIPELINE_LABELS[s.status] ?? "État non reconnu"}
                   </span>
                   <h3>{s.name}</h3>
+                  <p>{s.evidence}</p>
                   <p>
                     {s.modified_utc
                       ? new Date(s.modified_utc).toLocaleString("fr-FR")

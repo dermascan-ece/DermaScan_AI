@@ -26,7 +26,11 @@ class ReviewConflict(ValueError):
 
 
 class ReviewStore:
-    def __init__(self, path: Path, protocol: str):
+    def __init__(self, path: Path, protocol: str, *, read_only: bool = False):
+        self.read_only = read_only
+        if read_only:
+            self.path, self.protocol = path, protocol
+            return
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path, self.protocol = path, protocol
         with closing(sqlite3.connect(path)) as connection:
@@ -44,6 +48,8 @@ class ReviewStore:
         timestamp: str,
         expected_revision: int | None = None,
     ) -> dict[str, Any]:
+        if self.read_only:
+            raise PermissionError("This review store was opened read-only")
         if (
             decision not in DECISIONS
             or not reviewer.strip()
@@ -86,7 +92,10 @@ class ReviewStore:
         return record
 
     def snapshot(self) -> tuple[list[dict[str, Any]], int]:
-        with closing(sqlite3.connect(self.path)) as connection:
+        if self.read_only and not self.path.is_file():
+            return [], 0
+        target = self.path.resolve().as_uri() + "?mode=ro" if self.read_only else str(self.path)
+        with closing(sqlite3.connect(target, uri=self.read_only)) as connection:
             rows = connection.execute(
                 "SELECT sequence,payload FROM reviews WHERE protocol=? ORDER BY sequence",
                 (self.protocol,),

@@ -1,33 +1,43 @@
-# Mesures locales et budgets
+# Performance API et GPU après audit
 
-Même ordinateur Windows et localhost, HTTPX asynchrone, lectures uniquement. Les mesures se font dans un environnement partagé avec les autres vérifications ; elles ne sont pas un SLA. Pas de comparaison de latence Streamlit/React prétendument équivalente : les parcours sont différents.
+API : mêmes routes, mêmes artefacts, même machine, même clé privée de pseudonymisation et même protocole route-load-1 ; instances dédiées de la base canonique 258f136 et du nouveau code, après la recette des sept lanceurs. Un échauffement par route, 36 requêtes par cellule, trois répétitions, concurrences 1/4/12 : 972 requêtes par campagne. Tableau : médiane des trois p95, pas percentile de toutes les requêtes mélangées. Les mesures historiques 293/354/786 ms utilisaient un mélange de routes différent et ne servent pas à chiffrer un gain.
 
-## Première version de l’API NextGen
+| Route | Lecteurs | Avant p95 ms | Après p95 ms | Erreurs après |
+|---|---:|---:|---:|---:|
+| overview | 1 | 204.85 | 70.19 | 0 |
+| overview | 4 | 465.01 | 147.54 | 0 |
+| overview | 12 | 1339.71 | 438.85 | 0 |
+| catalogue?size=30&page=2&search= | 1 | 27.65 | 50.12 | 0 |
+| catalogue?size=30&page=2&search= | 4 | 34.15 | 155.34 | 0 |
+| catalogue?size=30&page=2&search= | 12 | 285.08 | 461.42 | 0 |
+| graph | 1 | 109.43 | 98.84 | 0 |
+| graph | 4 | 276.25 | 249.77 | 0 |
+| graph | 12 | 894.76 | 728.17 | 0 |
 
-| Concurrence | Requêtes | p50 ms | p95 ms | p99 ms | req/s | Erreurs |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 10 | 71.4 | 181.6 | 188.9 | 10.75 | 0 |
-| 4 | 40 | 254.5 | 685.9 | 747.0 | 12.64 | 0 |
-| 12 | 120 | 799.9 | 1648.2 | 1971.4 | 13.25 | 0 |
+Le profil CPU séparé attribue les coûts à la lecture Parquet, construction des lignes, HMAC, registre SQLite, NetworkX et vérification des empreintes. HTTP inclut sérialisation JSON, compression et ordonnanceur ; ne pas assimiler le profil direct au temps réseau. Cache HMAC borné et protégé, cache de fichier hashé avant/après lecture, instantané de références par requête et réponses de graphe préconstruites réduisent le travail répété sans désactiver les vérifications. Le catalogue régresse par rapport à la base : les vérifications SHA supplémentaires ont un coût réel, amplifié sous concurrence. Aucune accélération uniforme n’est revendiquée. Arrow/Polars présents suffisent à ce volume ; DuckDB n’a pas été ajouté sans preuve de gain. L’objectif p95 <200 ms est atteint ici à un lecteur pour les trois routes ; il n’est pas atteint partout à 4/12 lecteurs.
 
-## Version optimisée
+GPU : Chrome système, Intel Iris Xe via ANGLE/D3D11, graphes générés 1k/5k/10k/25k/50k. 120 intervalles rAF pendant zoom/rotation réelle ; les actual_draws prouvent l’activité. Les temps de sélection sont de bout en bout, pas un timer matériel GPU.
 
-| Concurrence | Requêtes | p50 ms | p95 ms | p99 ms | req/s | Erreurs |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 20 | 86.2 | 293.4 | 839.7 | 7.29 | 0 |
-| 4 | 80 | 182.2 | 354.5 | 399.8 | 17.90 | 0 |
-| 12 | 240 | 422.5 | 786.0 | 959.8 | 25.75 | 0 |
+| Nœuds source | Mode | Nœuds affichés | FPS médians | Frame ms | Sélection ms |
+|---:|---|---:|---:|---:|---:|
+| 1000 | 2d_full | 1000 | 59.88 | 16.7 | 20.02 |
+| 1000 | webgl_lod_5000 | 1000 | 59.88 | 16.7 | 42.3 |
+| 1000 | webgl_lod_10000 | 1000 | 59.88 | 16.7 | None |
+| 5000 | 2d_full | 5000 | 59.88 | 16.7 | 34.27 |
+| 5000 | webgl_lod_5000 | 5000 | 59.88 | 16.7 | None |
+| 5000 | webgl_lod_10000 | 5000 | 59.88 | 16.7 | 63.49 |
+| 10000 | 2d_full | 10000 | 59.88 | 16.7 | 60.08 |
+| 10000 | webgl_lod_5000 | 5000 | 59.88 | 16.7 | 34.29 |
+| 10000 | webgl_lod_10000 | 10000 | 59.88 | 16.7 | 44.02 |
+| 25000 | 2d_full | 25000 | 30.03 | 33.3 | 68.13 |
+| 25000 | webgl_lod_5000 | 5000 | 59.88 | 16.7 | None |
+| 25000 | webgl_lod_10000 | 10000 | 59.88 | 16.7 | None |
+| 50000 | 2d_full | 50000 | 8.58 | 116.6 | 110.37 |
+| 50000 | webgl_lod_5000 | 5000 | 59.88 | 16.7 | 79.26 |
+| 50000 | webgl_lod_10000 | 10000 | 59.88 | 16.7 | 84.33 |
 
-Charge mixte overview/catalogue/graphe. Attention : le graphe a été étendu de 1 042 à 11 294 nœuds entre les versions ; les nombres de requêtes diffèrent également. Ces tables ne permettent donc pas d’attribuer causalement un gain à une optimisation isolée. Elles démontrent l’exécution réelle et le taux d’erreur observé. La sérialisation directe du DTO, la cache bornée, GZip et le chargement différé sont les changements actifs. Le benchmark Rust indépendant est détaillé séparément.
+Les rendus LOD privilégient la fluidité. Le mode complet 2D de 50 000 nœuds reste coûteux ; le défaut est progressif (1 800), avec accès complet volontaire et table de tous les éléments filtrés. Les 12 000 liens/10 000 nœuds maximum de la scène 3D sont annoncés. Le banc initial précède le dernier correctif de centrage 2D ; ce correctif modifie la transformation de vue, pas le budget ni le nombre d’éléments calculés.
 
-Lighthouse mobile simulé : première mesure Performance 63 / Accessibility 94 ; mesure intermédiaire 77 / 94 ; dernière mesure disponible : {'performance': 91, 'accessibility': 100}. Même URL locale fonctionnelle, Chrome headless, throttling Lighthouse par défaut. Les rapports complets contiennent les paramètres exacts. L’objectif >=90 est une cible, pas une valeur présumée. Les traces concurrentes, le cache et le CPU peuvent modifier les scores.
+WebGL2 et WebGPU ont aussi été comparés isolément sur les mêmes quads instanciés, taille 800×600, avec synchronisation GPU et sans scène Three concurrente : dix mesures, cinq tailles. Les deux approchent le plafond VSync de 60 FPS ; cela ne démontre aucun vainqueur. Les coûts de création/transfert, buffers et frame sont dans advanced-gpu-raw-isolated.json. Ne pas mélanger ces micro-noyaux avec le graphe du produit.
 
-Budgets : pages API <=100 lignes ; revue <=50 ; cache Python <=20 entrées ; scène 3D DPR<=1,5 ; liens dessinés en 3D <=12 000 ; alternative 2D <=1 800 nœuds / 3 000 liens ; aucun fichier photo préchargé en masse. Les graphes consultés peuvent contenir davantage de données que la portion dessinée. Budgets d’exploitation visés : zéro erreur lors de la charge locale ; p95 <2 s pour 12 lecteurs de métadonnées lorsque la machine n’est pas saturée ; vérifier le rapport plutôt que promettre cette valeur.
-
-Une observation CPU/mémoire de dix minutes, lorsqu’achevée, est jointe sous `nextgen-stability.json`. Le GPU n’est pas mesuré. Ce test n’établit pas l’absence de fuite mémoire ou la stabilité pendant plusieurs heures. Les bundles statiques et leurs tailles sont listés dans le manifeste de build ; le rendu GPU repose sur un test de disponibilité, pas sur une mesure FPS universelle.
-
-## Dernière optimisation et observation mémoire
-
-L’accueil n’attend plus l’API pour afficher son contenu statique. La dernière mesure mobile simulée, après pré-rendu et sans autre suite lourde simultanée, atteint **91 en Performance et 100 en Accessibility**. Le rapport Lighthouse précise le matériel et le throttling. Les premières mesures comportaient des activités concurrentes ; elles ne permettent pas d’isoler quantitativement chaque optimisation. Ce score ne vaut que pour l’accueil mesuré.
-
-Profil serveur : 600.9 secondes, 570 lectures du catalogue par le sampler, 0 erreur. CPU cumulé : 31.05 s, soit 5.17 % d’un cœur en moyenne. Mémoire privée de 832.4 à 913.0 Mo ; variation sur la seconde moitié : 68.0 Kio. Le serveur recevait aussi les essais navigateur et de charge. La montée initiale est suivie d’un plateau observé ; cela ne prouve pas l’absence de fuite à long terme. GPU non mesuré.
+La perte de contexte WebGL, le repli et la recréation ont été exécutés. Le premier essai d’arrière-plan automatisé n’a pas observé hidden et ne vaut pas validation ; le résultat du test natif distinct est conservé. La mémoire JS et les nombres de ressources WebGL sont observés ; octets VRAM et utilisation GPU non accessibles restent null, jamais zéro inventé.

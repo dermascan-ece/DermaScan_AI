@@ -28,8 +28,8 @@ it("does not announce a verified scan when the proof is unavailable", () => {
       proof: "Unavailable",
     },
   };
-  summary.readable_photographs=Number.NaN;
-  summary.unique_readable_sha256=Number.POSITIVE_INFINITY;
+  summary.readable_photographs = Number.NaN;
+  summary.unique_readable_sha256 = Number.POSITIVE_INFINITY;
   render(<Home summary={summary} go={() => {}} />);
   expect(screen.queryAllByText("NaN")).toHaveLength(0);
   expect(screen.queryAllByText("∞")).toHaveLength(0);

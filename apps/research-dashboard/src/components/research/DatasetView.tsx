@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { api, type Mode, type Overview, type Row } from "@/lib/api";
 import { useData, nf, ErrorState } from "./shared";
+import { useReference, referenceUrl } from "./ReferenceGate";
 
 const Chart = dynamic(() => import("@/components/Chart"), { ssr: false });
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -16,6 +17,7 @@ export default function DatasetView({
   const [search, setSearch] = useState(""),
     [dataset, setDataset] = useState(""),
     [page, setPage] = useState(1);
+  const reference = useReference();
   const q = useData<{ items: Row[]; total: number }>(
     `catalogue?mode=${mode}&page=${page}&size=50&search=${encodeURIComponent(search)}&dataset=${encodeURIComponent(dataset)}`,
   );
@@ -89,7 +91,10 @@ export default function DatasetView({
           <h2>Catalogue autorisé</h2>
           <a
             className="button secondary"
-            href={"/api/v1/catalogue/export?mode=" + mode}
+            href={referenceUrl(
+              "/api/v1/catalogue/export?mode=" + mode,
+              reference,
+            )}
             download
           >
             Exporter le catalogue train

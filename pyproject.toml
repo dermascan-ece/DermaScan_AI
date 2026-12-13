@@ -32,10 +32,11 @@ analytics = [
 research = [
     "fastapi>=0.163,<1",
     "uvicorn>=0.56,<1",
+    "psutil==7.2.2",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8.3,<10", "pytest-cov>=6,<8", "ruff>=0.11,<1", "mypy>=1.15,<2", "types-PyYAML>=6", "pre-commit>=4,<5"]
+dev = ["pytest>=8.3,<10", "pytest-cov>=6,<8", "ruff>=0.11,<1", "mypy>=1.15,<2", "types-PyYAML>=6", "pre-commit>=4,<5", "hypothesis==6.173.2"]
 
 [project.scripts]
 dermascan = "dermascan.cli:main"

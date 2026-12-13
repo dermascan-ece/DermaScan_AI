@@ -1,9 +1,20 @@
-# Accessibilité — objectif WCAG 2.2 AA
+# Accessibilité et mesures Lighthouse
 
-HTML natif, navigation nommée, lien d’évitement, focus visible, boutons nommés, formulaires associés à leurs labels et images avec alternatives. Palette Ctrl+K, Échap et cycle de tabulation ; thème clair/sombre et réduction des animations. Le menu mobile fermé est inert. Tableau défilant focusable, graphiques accompagnés de valeurs textuelles et alternative 2D aux scènes GPU. Le pipeline dispose d’une liste textuelle.
+Trois mesures successives par espace synthétique, Chrome système, profil mobile et throttling Lighthouse par défaut. Les scores ne sont pas des performances sur téléphone réel. Les JSON complets et leurs métriques FCP, Speed Index, transfert total, JS, requêtes, LCP, CLS et TBT sont livrés ; interactive_ms vaut null si cette version Lighthouse ne fournit plus cette métrique.
 
-axe-core est exécuté sur les huit espaces synthétiques pour chacun des quatre moteurs avec wcag2a/wcag2aa/wcag21aa/wcag22aa. Les JSON par moteur décrivent les violations détectées ; vérifier la recette finale. L’analyse a révélé le tableau non focusable et les interactions imbriquées du pipeline, corrigés. Lighthouse mobile a également trouvé le bouton de recherche sans nom lorsque son texte était masqué : aria-label ajouté.
+| Espace | P médiane | A médiane | LCP ms | CLS | TBT ms | JS transféré octets | Requêtes |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| / | 92 | 100 | 2398.28 | 0 | 153 | 402103 | 17 |
+| /dataset/ | 72 | 100 | 3933.54 | 0.1 | 380 | 619310 | 22 |
+| /universe/ | 62 | 98 | 3975.07 | 0.55 | 128 | 414174 | 22 |
+| /review/ | 78 | 100 | 4182.78 | 0.1 | 194 | 407046 | 22 |
+| /masks/ | 75 | 98 | 4137.26 | 0.13 | 215.83 | 405505 | 21 |
+| /evaluation/ | 56.0 | 98 | 4517.14 | 0.07 | 975 | 605942 | 23 |
+| /pipeline/ | 64 | 98 | 3853.33 | 0.33 | 239 | 496627 | 22 |
+| /reports/ | 77 | 100 | 3988.5 | 0.14 | 138.0 | 404913 | 19 |
 
-Dernier Lighthouse disponible : {'performance': 91, 'accessibility': 100}. Vérification clavier et responsive aux largeurs 390, 768, 1366, 1920 et 2560. Inspection native Chrome des huit espaces, palette et opacité des masques. Les pages réelles affichant des images médicales n’ont pas été capturées pour la recette partageable ; les captures sont synthétiques.
+Le seuil visé de 90 n’est pas atteint par toutes les vues graphiques sur ce profil. Le chargement différé, les bibliothèques de graphiques et les variations d’hydratation restent des coûts mesurés. Les médianes sont présentées avec les trois mesures, sans éliminer les valeurs faibles. Les vues lourdes ne sont pas comparées à une page statique vide. L’alerte Lighthouse restante sur quatre vues est heading-order (saut d’un niveau de titre), classée bonne pratique par cet outil et absente du jeu de règles AA sélectionné dans axe ; elle reste signalée pour la recette lecteur d’écran.
 
-Les tests automatiques et une inspection technique ne sont pas un audit complet WCAG. Pas de certification AA, test NVDA/JAWS, validation d’un lecteur d’écran, déficience visuelle réelle ou test utilisateur avec volontaires revendiqué. La totalité des nœuds du grand graphe n’est pas dessinée en 2D ; recherche et inspection textuelle permettent d’en isoler. L’équipe doit encore valider les usages et les textes.
+Axe a été exécuté sur les huit espaces dans quatre moteurs et sur les seize captures clair/sombre Chrome. Les parcours vérifient clavier, palette Ctrl+K, focus visible, thème, cinq dimensions, zoom et réduction des animations. Le graphe possède des alternatives tabulaires complètes et une sélection clavier ; les couleurs dépendent du thème et ne portent pas seules la sémantique. Les graphes et le pipeline ont une alternative textuelle.
+
+Une manipulation Windows native a vérifié la navigation, la paire suivante, le thème, la palette et le parcours jury. Un contrôle Chrome distinct confirme document.fullscreenElement après activation de la visite ; le repli explicite reste disponible si le navigateur de soutenance le refuse. Aucun lecteur d’écran n’a été validé par écoute humaine. Pas de certification WCAG revendiquée ; faire la recette NVDA/Narrateur et utilisateur avec l’équipe.

@@ -16,3 +16,7 @@ Options : `-Port 8534`, `-ClassicPort 8535`, `-NoBrowser`. Les processus du serv
 La démo synthétique est isolée. Les écritures réelles ne s’activent que volontairement via DERMASCAN_ALLOW_REAL_REVIEWS=1 ; cela ne constitue ni une authentification ni une approbation scientifique. Ne pas exposer le port au réseau. Une politique PowerShell d’entreprise peut demander une validation administrateur : ne pas la contourner.
 
 Reproduction développement : `uv sync --frozen --group dev --extra acquisition --extra analytics --extra dashboard --extra tracking --extra reports --extra research`, puis `npm ci` et `npm run build` depuis apps/research-dashboard. Le profil de dix minutes est `powershell -File scripts/profile-research.ps1 -Port 8530 -Seconds 600`. La recette finale comprend une installation réelle dans la nouvelle copie Bureau.
+
+## Temporaires et OneDrive
+
+Les temporaires pytest sont désormais isolés dans un dossier Windows TEMP unique à chaque exécution ; la couverture reste propre à la copie du code. UV_LINK_MODE=copy évite les erreurs de liens physiques dans les dossiers synchronisés. Une première mise à jour des métadonnées Python OneDrive a nécessité une réparation locale du seul dossier dist-info du projet ; les dépendances ont ensuite été réinstallées depuis le verrou. npm ci a réellement ajouté 329 paquets en environ huit minutes sur ce Bureau synchronisé. Aucun contournement de politique d’entreprise ni copie de dataset.

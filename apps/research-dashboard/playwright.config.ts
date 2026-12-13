@@ -18,9 +18,21 @@ export default defineConfig({
   },
   outputDir: "../../reports/verification/playwright-artifacts",
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
-    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: "**/visual.spec.ts",
+    },
+    {
+      name: "firefox",
+      use: { ...devices["Desktop Firefox"] },
+      testIgnore: "**/visual.spec.ts",
+    },
+    {
+      name: "webkit",
+      use: { ...devices["Desktop Safari"] },
+      testIgnore: "**/visual.spec.ts",
+    },
     { name: "chrome-windows", use: { channel: "chrome" } },
   ],
 });

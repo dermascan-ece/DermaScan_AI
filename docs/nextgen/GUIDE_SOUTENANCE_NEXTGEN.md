@@ -1,15 +1,14 @@
-# Expliquer la plateforme au jury
+# Parcours jury sur formes synthétiques
 
-« Notre rôle P2 est de rendre les données et les évaluations vérifiables. La nouvelle interface facilite l’exploration ; elle ne remplace ni le moteur scientifique, ni l’approbation humaine, ni le modèle P3. »
+Lancer LANCER_DERMASCANAI.cmd, choisir Démo synthétique, puis Présenter la démo synthétique. Le parcours en huit étapes force ce mode ; Données réelles reste désactivé pendant la visite. Si le navigateur refuse le plein écran, poursuivre dans la fenêtre ou utiliser son plein écran natif. Quitter la présentation conserve le mode synthétique.
 
-1. Accueil en réel : expliquer les 13 592 photos lisibles, 13 571 fichiers uniques, trois sources et 10 015 masques. PAD reste en quarantaine. Le jeu de test est candidat, aucun modèle officiel évalué.
-2. Catalogue : ouvrir la comparaison des sources, puis montrer que les lignes accessibles proviennent seulement de l’entraînement. Les manquants de teinte de peau limitent toute conclusion d’équité.
-3. Similarités : montrer 2D, puis 3D. Une composante est un lien dans un graphe ; elle ne prouve pas une identité de patient. Une PCA qualité décrit des caractéristiques observables, pas des embeddings d’un modèle dermatologique.
-4. Passer explicitement en démo synthétique. Effectuer une revue de formes avec deux noms de démonstration ; expliquer la révision et les conflits. Ne jamais fabriquer une revue sur les données médicales.
-5. Masques : opacité, contour et boîte ; expliquer que surface annotée n’est pas profondeur anatomique.
-6. Évaluation : les valeurs viennent du même Python. Les courbes de démonstration sont synthétiques ; en réel M0–M3 restent Non évalué.
-7. Pipeline et preuves : distinguer artefact existant, exécution mesurée et approbation encore attendue.
+1. Command Center : sources, preuves et avertissement. Le dessin des sources est illustratif.
+2. Dataset Intelligence : filtre circle, effacer, pagination et export de formes. Aucun label test réel.
+3. Similarity Universe : 2D, sélectionner deux nœuds, chemin, recherche dataset:/id:, composantes, relation inspectable, 3D volontaire, caméra puis alternative 2D. Annoncer la portion affichée et les hypothèses, sans inférer une identité médicale.
+4. Revue collaborative : paire suivante, zoom et historique ; rester sans vote pour la démonstration. Les noms saisis ne sont pas authentifiés.
+5. Mask Laboratory : contour, boîte, opacité et zoom ; géométrie de surface, aucune profondeur.
+6. Evaluation Studio : résultats calculés par Python sur formes générées. Même un score de 1,000 ici n’est pas une performance clinique. Montrer les cas absents explicites.
+7. Pipeline Explorer : fichier disponible ne signifie pas exécution réussie ; approbation et gel restent humains.
+8. Rapports & preuves : expliquer protocole, manifestes, contrôles et limitations des mesures.
 
-Pourquoi ces technologies ? React organise les interactions ; Next prépare les fichiers statiques ; Query coordonne les lectures et la cache ; FastAPI contrôle les entrées et les droits ; Python conserve les formules ; ECharts dessine les courbes reçues ; React Flow explique les dépendances ; Three.js dessine les instances ; le Worker protège le thread d’interface. Rust a été expérimenté mais écarté du runtime car le gain attendu n’a pas été démontré. Streamlit demeure le secours.
-
-Ne pas promettre un diagnostic, une certification WCAG, un système hospitalier prêt à déployer, un gel signé déjà obtenu, une équité validée ou une performance clinique inexistante. Montrer les rapports de tests et les limites au lieu de transformer la couverture en garantie absolue.
+Préparer les seize captures clair/sombre comme secours. Streamlit reste disponible par son lanceur séparé. Les dépendances doivent être installées avant une démonstration hors ligne. Les jeux réels restent sur cet ordinateur et ne doivent pas apparaître sur écran partagé ni être distribués dans les ZIP du code/preuves.

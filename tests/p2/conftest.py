@@ -91,12 +91,13 @@ def image(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def protocol_fixture(catalogue, tmp_path, config):
+def protocol_fixture(catalogue, tmp_path, config, request):
+    image_type = getattr(request, "param", "clinical")
     frame = catalogue.with_columns(
-        pl.lit("clinical").alias("image_type"), pl.lit("fixture terms").alias("license")
+        pl.lit(image_type).alias("image_type"), pl.lit("fixture terms").alias("license")
     )
     candidate = tmp_path / "candidate"
-    freeze_split(frame, candidate, candidate=True)
+    freeze_split(frame, candidate, candidate=True, synthetic=image_type == "synthetic")
     pairs = tmp_path / "pairs.json"
     write_json(pairs, [])
     upstream = tmp_path / "complete-synthetic-pairs.json"

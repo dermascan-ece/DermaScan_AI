@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import secrets
+import threading
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -27,11 +28,29 @@ from dermascan.dashboard_inputs import metrics_view
 from dermascan.evaluation import aggregate_export
 from dermascan.io import fingerprint, safe_path, sha256
 from dermascan.review_store import ReviewConflict, ReviewStore
+from dermascan.scientific_references import ReferenceResolver, reference_request
 from dermascan.segmentation import mask_morphology
+from dermascan.static_csp import static_policy
 
 Mode = Literal["real", "synthetic"]
-CATALOGUE = "data/unified/v0.5.0/unified_catalogue.parquet"
-TRAIN = "data/splits/v0.4.0/allhash_guard_unique/train.parquet"
+Population = Literal["historical", "structural", "cross"]
+POPULATIONS = {
+    "historical": (
+        "reports/v0.4.0/review/queue.json",
+        "data/unified/v0.3.0/ham_conservative.parquet",
+        "data/reviews/v0.4.0.sqlite3",
+    ),
+    "structural": (
+        "reports/v0.5.0/graph/review/queue.json",
+        "data/unified/v0.5.0/ham_unique.parquet",
+        "data/reviews/graph-v0.5.0.sqlite3",
+    ),
+    "cross": (
+        "reports/v0.5.0/cross_dataset_review/queue.json",
+        "data/unified/v0.4.0/unified_catalogue.parquet",
+        "data/reviews/cross-v0.5.0.sqlite3",
+    ),
+}
 
 
 class Vote(BaseModel):
@@ -49,6 +68,7 @@ class Vote(BaseModel):
     reason: str = Field(min_length=5, max_length=2000)
     confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
     revision: int = Field(ge=0)
+    protocol_token: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class CatalogueRow(BaseModel):
@@ -82,29 +102,51 @@ class ResearchData:
         except FileExistsError:
             pass
         self.key = key.read_bytes()
+        if len(self.key) != 32:
+            raise ValueError("Invalid local pseudonym key; do not generate unstable identifiers")
         self.cache: dict[str, tuple[Any, Any]] = {}
+        self.lock = threading.RLock()
+        self.references = ReferenceResolver(self.root)
+        self.pseudonyms: dict[str, str] = {}
+
+    def catalogue_frame(self) -> pl.DataFrame:
+        snapshot = self.references.resolve().require()
+        assert snapshot.catalogue is not None
+        return snapshot.catalogue
 
     def pseudo(self, identifier: str) -> str:
-        return "P2-" + hmac.new(self.key, identifier.encode(), hashlib.sha256).hexdigest()[:16]
+        with self.lock:
+            if identifier not in self.pseudonyms:
+                if len(self.pseudonyms) >= 50000:
+                    self.pseudonyms.clear()
+                self.pseudonyms[identifier] = (
+                    "P2-" + hmac.new(self.key, identifier.encode(), hashlib.sha256).hexdigest()[:16]
+                )
+            return self.pseudonyms[identifier]
 
     def read(self, relative: str) -> Any:
         path = safe_path(self.root, relative)
         if not path.is_file():
             return None
-        stamp = path.stat().st_mtime_ns
-        old = self.cache.get(relative)
-        if old is not None and old[0] == stamp:
-            return old[1]
-        if path.suffix == ".parquet":
-            value = pl.read_parquet(path)
-        else:
-            if path.stat().st_size > 30_000_000:
-                raise ValueError("Report size limit")
-            value = json.loads(path.read_text(encoding="utf-8"))
-        if len(self.cache) >= 20:
-            self.cache.clear()
-        self.cache[relative] = (stamp, value)
-        return value
+        if path.suffix != ".parquet" and path.stat().st_size > 30_000_000:
+            raise ValueError("Report size limit")
+        with self.lock:
+            stamp = sha256(path)
+            old = self.cache.get(relative)
+            if old is not None and old[0] == stamp:
+                return old[1]
+            if path.suffix == ".parquet":
+                value = pl.read_parquet(path)
+            else:
+                if path.stat().st_size > 30_000_000:
+                    raise ValueError("Report size limit")
+                value = json.loads(path.read_text(encoding="utf-8"))
+            if sha256(path) != stamp:
+                raise ValueError("Artifact changed during read; retry")
+            if len(self.cache) >= 40:
+                self.cache.clear()
+            self.cache[relative] = (stamp, value)
+            return value
 
     def summary(self, mode: Mode) -> dict:
         if mode == "synthetic":
@@ -127,18 +169,48 @@ class ResearchData:
                     }
                 },
             }
-        value = self.read("reports/real/unified-v0.5.0/data_summary.json")
-        if not isinstance(value, dict):
-            raise HTTPException(503, "Catalogue real unavailable; configure local data home")
-        keys = [
-            "dataset_count",
-            "photographs",
-            "readable_photographs",
-            "unique_readable_sha256",
-            "quarantined_photographs",
-            "datasets",
-        ]
-        return {"synthetic": False, **{k: value[k] for k in keys}}
+        from collections import Counter
+
+        snapshot = self.references.resolve().require()
+        frame = snapshot.catalogue
+        assert frame is not None
+        cached = self.cache.get("summary")
+        if cached and cached[0] == snapshot.token:
+            return cached[1]
+        readable = frame.filter(pl.col("audit_status") == "readable")
+        datasets = {}
+        for dataset in sorted(frame["dataset"].unique()):
+            subset = frame.filter(pl.col("dataset") == dataset)
+            rows = subset.to_dicts()
+            datasets[dataset] = {
+                "photographs": len(subset),
+                "unique_sha256": subset.filter(pl.col("audit_status") == "readable")["image_hash"]
+                .drop_nulls()
+                .n_unique(),
+                "license": sorted({r["license"] for r in rows if r.get("license")}),
+                "usage_status": dict(Counter(r["usage_status"] for r in rows)),
+                "source_labels": dict(
+                    Counter(str(r.get("original_label") or "unknown") for r in rows)
+                ),
+                "missing_metadata": {
+                    key: sum(r.get(key) is None for r in rows)
+                    for key in ["patient_id", "lesion_id", "skin_tone"]
+                },
+                "annotated_skin_tone": dict(
+                    Counter(str(r["skin_tone"]) for r in rows if r.get("skin_tone") is not None)
+                ),
+            }
+        result = {
+            "synthetic": False,
+            "dataset_count": len(datasets),
+            "photographs": len(frame),
+            "readable_photographs": len(readable),
+            "unique_readable_sha256": readable["image_hash"].drop_nulls().n_unique(),
+            "quarantined_photographs": frame.filter(pl.col("usage_status") == "quarantine").height,
+            "datasets": datasets,
+        }
+        self.cache["summary"] = (snapshot.token, result)
+        return result
 
     def rows(self, mode: Mode) -> list[dict]:
         if mode == "synthetic":
@@ -155,17 +227,17 @@ class ResearchData:
                 }
                 for i in range(96)
             ]
-        frame, training = self.read(CATALOGUE), self.read(TRAIN)
-        if frame is None or training is None:
-            return []
-        stamp = tuple(self.cache[p][0] for p in [CATALOGUE, TRAIN])
+        snapshot = self.references.resolve().require()
+        frame, training = snapshot.catalogue, snapshot.train
+        assert frame is not None and training is not None
+        stamp = snapshot.token
         cached = self.cache.get("authorized_rows")
         if cached is not None and cached[0] == stamp:
             return cached[1]
         selected = frame.filter(
             pl.col("image_id").is_in(training["image_id"].implode())
             & (pl.col("usage_status") == "reviewed")
-            & pl.col("license").is_not_null()
+            & (pl.col("license").str.strip_chars().str.len_chars() > 0)
         )
         rows = [
             {
@@ -194,26 +266,26 @@ class ResearchData:
             graph = nx.Graph((r["left"], r["right"]) for r in pairs)
             datasets = dict.fromkeys(identifiers, "generated_shapes")
         else:
+            snapshot = self.references.resolve().require()
             source_files = [
-                CATALOGUE,
                 "reports/v0.4.0/review/queue.json",
                 "reports/v0.5.0/cross_dataset_review/queue.json",
             ]
-            stamp = tuple(
-                (self.root / p).stat().st_mtime_ns if (self.root / p).exists() else 0
-                for p in source_files
+            stamp = (snapshot.token,) + tuple(
+                sha256(self.root / p) if (self.root / p).exists() else "" for p in source_files
             )
             cached = self.cache.get("public_graph")
             if cached is not None and cached[0] == stamp:
                 return cached[1]
-            frame = self.read(CATALOGUE)
+            frame = snapshot.catalogue
             if frame is None:
                 raise HTTPException(503, "Graph catalogue unavailable")
             frame = frame.filter(
-                (pl.col("usage_status") == "reviewed") & pl.col("license").is_not_null()
+                (pl.col("usage_status") == "reviewed")
+                & (pl.col("license").str.strip_chars().str.len_chars() > 0)
             )
             allowed = set(frame["image_id"])
-            pairs = (self.read(source_files[1]) or []) + (self.read(source_files[2]) or [])
+            pairs = (self.read(source_files[0]) or []) + (self.read(source_files[1]) or [])
             pairs = [p for p in pairs if {p["left"], p["right"]}.issubset(allowed)]
             graph = evidence_graph(frame, pairs)
             identifiers = sorted(graph.nodes)
@@ -256,36 +328,83 @@ class ResearchData:
             self.cache["public_graph"] = (stamp, result)
         return result
 
-    def pairs(self, mode: Mode) -> list[dict]:
+    def pairs(self, mode: Mode, population: Population = "historical") -> list[dict]:
         if mode == "synthetic":
             return [
                 {"left": f"shape-{i}", "right": f"shape-{i + 1}", "level": "A" if i < 4 else "C"}
                 for i in range(95)
             ]
-        queue = self.read("reports/v0.4.0/review/queue.json") or []
-        frame = self.read(CATALOGUE)
+        queue_path = POPULATIONS[population][0]
+        queue = self.read(queue_path) or []
+        snapshot = self.references.resolve().require()
+        frame = snapshot.catalogue
         if frame is None:
             return []
+        stamp = (snapshot.token, self.cache.get(queue_path, (None,))[0])
+        key = "pairs:" + population
+        cached = self.cache.get(key)
+        if cached and cached[0] == stamp:
+            return cached[1]
         allowed = set(
-            frame.filter((pl.col("usage_status") == "reviewed") & pl.col("license").is_not_null())[
-                "image_id"
-            ]
+            frame.filter(
+                (pl.col("usage_status") == "reviewed")
+                & (pl.col("license").str.strip_chars().str.len_chars() > 0)
+            )["image_id"]
         )
-        return [r for r in queue if {r["left"], r["right"]}.issubset(allowed)]
+        result = [r for r in queue if {r["left"], r["right"]}.issubset(allowed)]
+        self.cache[key] = (stamp, result)
+        return result
 
-    def store(self, mode: Mode) -> ReviewStore:
+    def store(
+        self, mode: Mode, population: Population = "historical", *, writable: bool = False
+    ) -> ReviewStore:
         if mode == "synthetic":
             return ReviewStore(
-                self.state / "synthetic-reviews.sqlite3", "NEXTGEN-GEOMETRIC-DEMO-v1"
+                self.state
+                / (
+                    "synthetic-reviews.sqlite3"
+                    if population == "historical"
+                    else "synthetic-" + population + ".sqlite3"
+                ),
+                "NEXTGEN-GEOMETRIC-DEMO-v1:" + population,
+                read_only=not writable,
             )
-        queue = self.root / "reports/v0.4.0/review/queue.json"
-        catalogue = self.root / "data/unified/v0.3.0/ham_conservative.parquet"
+        queue_name, catalogue_name, ledger_name = POPULATIONS[population]
+        queue, catalogue = self.root / queue_name, self.root / catalogue_name
         return ReviewStore(
-            self.root / "data/reviews/v0.4.0.sqlite3",
+            self.root / ledger_name,
             "similarity-v1:" + sha256(queue) + ":" + sha256(catalogue),
+            read_only=not writable,
         )
 
-    def image(self, identifier: str, mode: Mode, mask: bool) -> Image.Image:
+    def review_snapshot(self, mode: Mode, population: Population = "historical") -> tuple:
+        pairs = self.pairs(mode, population)
+        store = self.store(mode, population)
+        records, revision = store.snapshot()
+        key = "consensus:" + mode + ":" + population
+        stamp = (
+            store.protocol,
+            revision,
+            fingerprint(records),
+            self.references.resolve().token if mode == "real" else "synthetic",
+        )
+        with self.lock:
+            cached = self.cache.get(key)
+            if cached and cached[0] == stamp:
+                consensus = cached[1]
+            else:
+                consensus = store.consensus(pairs, records)
+                self.cache[key] = (stamp, consensus)
+        return pairs, records, revision, consensus, store.protocol
+
+    def image(
+        self,
+        identifier: str,
+        mode: Mode,
+        mask: bool,
+        review: bool = False,
+        population: Population = "historical",
+    ) -> Image.Image:
         if mode == "synthetic":
             if identifier not in {f"shape-{i}" for i in range(96)}:
                 raise HTTPException(404, "Image unavailable")
@@ -299,6 +418,30 @@ class ResearchData:
                 )
             return image
         if mask:
+            snapshot = self.references.resolve().require()
+            parent_ref = (
+                snapshot.registry.artifacts.get("mask_parent_catalogue")
+                if snapshot.registry
+                else None
+            )
+            if parent_ref is None:
+                raise HTTPException(403, "Mask parent reference unavailable")
+            parents = self.read(parent_ref.checked(self.root).relative_to(self.root).as_posix())
+            current = snapshot.catalogue
+            assert current is not None
+            photo = next(
+                (
+                    (image_id, digest)
+                    for image_id, digest in current.select("image_id", "image_hash").iter_rows()
+                    if self.pseudo(image_id) == identifier
+                ),
+                None,
+            )
+            if photo is None:
+                raise HTTPException(403, "Mask annotation is not bound to the current photograph")
+            parent = parents.filter(pl.col("image_id") == photo[0])
+            if len(parent) != 1 or parent["image_hash"][0] != photo[1]:
+                raise HTTPException(403, "Mask annotation is not bound to the current photograph")
             provenance = self.read("reports/v0.4.0/mask_provenance.json") or {}
             catalogue = self.root / "data/unified/v0.3.0/auxiliary_masks.parquet"
             if (
@@ -324,15 +467,18 @@ class ResearchData:
                 result = source.convert("L")
                 result.info.clear()
                 return result
-        frame = self.read(CATALOGUE)
+        frame = self.catalogue_frame()
         if frame is None:
             raise HTTPException(404, "Image unavailable")
         # Only training photos or endpoints of registered, rights-reviewed P2 pairs.
         # No class labels or raw paths are sent with review images.
         eligible = {r["id"] for r in self.rows("real")}
-        eligible.update(
-            self.pseudo(p[side]) for p in self.pairs("real") for side in ["left", "right"]
-        )
+        if review:
+            eligible.update(
+                self.pseudo(p[side])
+                for p in self.pairs("real", population)
+                for side in ["left", "right"]
+            )
         if identifier not in eligible:
             raise HTTPException(404, "Image unavailable")
         row = next((r for r in frame.to_dicts() if self.pseudo(r["image_id"]) == identifier), None)
@@ -357,6 +503,9 @@ def create_app(
         os.environ.get("DERMASCAN_RESEARCH_STATE", str(base / ".runtime/research"))
     )
     data = ResearchData(root, state)
+    if static is None:
+        static = base / "apps/research-dashboard/out"
+    content_policy = static_policy(static)
     app = FastAPI(
         title="DermaScanAI P2 Research API",
         version="0.7.0",
@@ -372,6 +521,10 @@ def create_app(
 
     @app.middleware("http")
     async def boundaries(request: Request, call_next):
+        with reference_request():
+            return await process_boundaries(request, call_next)
+
+    async def process_boundaries(request: Request, call_next):
         started = time.perf_counter()
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
             origin = request.headers.get("origin")
@@ -394,7 +547,45 @@ def create_app(
                     status_code=413,
                 )
         try:
+            expected_reference = request.headers.get("x-p2-reference") or request.query_params.get(
+                "reference"
+            )
+            sensitive = request.url.path.startswith(
+                ("/api/v1/catalogue", "/api/v1/projection", "/api/v1/images", "/api/v1/evaluation")
+            )
+            token = None
+            default_mode = "synthetic" if request.url.path.startswith("/api/v1/images/") else "real"
+            if sensitive and request.query_params.get("mode", default_mode) == "real":
+                initial = data.references.resolve()
+                if request.url.path == "/api/v1/evaluation":
+                    token = initial.token if initial.status in {"candidate", "approved"} else None
+                else:
+                    token = initial.require().token
+                if expected_reference and expected_reference != token:
+                    return JSONResponse(
+                        {
+                            "error": {
+                                "code": "reference_changed",
+                                "message": "Scientific reference changed; reload",
+                            }
+                        },
+                        status_code=409,
+                        headers={"Cache-Control": "no-store"},
+                    )
             response = await call_next(request)
+            current = data.references.resolve(force=True) if token else None
+            if current and (
+                current.token != token or current.status not in {"candidate", "approved"}
+            ):
+                response = JSONResponse(
+                    {
+                        "error": {
+                            "code": "reference_changed",
+                            "message": "Scientific reference changed; reload",
+                        }
+                    },
+                    status_code=409,
+                )
         except (OSError, ValueError, KeyError):
             response = JSONResponse(
                 {
@@ -418,9 +609,7 @@ def create_app(
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
-        )
+        response.headers["Content-Security-Policy"] = content_policy
         response.headers["Server-Timing"] = f"app;dur={(time.perf_counter() - started) * 1000:.2f}"
         return response
 
@@ -466,14 +655,10 @@ def create_app(
 
     @app.get("/api/v1/overview")
     def overview(mode: Mode = "real"):
+        reference = data.references.resolve() if mode == "real" else None
         summary = data.summary(mode)
-        pairs = data.pairs(mode)
-        records, revision = data.store(mode).snapshot() if pairs else ([], 0)
-        agreed = (
-            sum(r["status"] == "agreed" for r in data.store(mode).consensus(pairs, records))
-            if pairs
-            else 0
-        )
+        pairs, records, revision, consensus, _ = data.review_snapshot(mode)
+        agreed = sum(r["status"] == "agreed" for r in consensus)
         mask_info = (
             data.read("reports/v0.5.0/masks/mask_audit_summary.json")
             if mode == "real"
@@ -489,8 +674,22 @@ def create_app(
                 "groups": len({p.get("review_bundle") for p in pairs if p.get("review_bundle")}),
                 "agreed": agreed,
             },
-            "model_status": "not_evaluated",
-            "test_frozen": False,
+            "model_status": (
+                "registered_unverified"
+                if reference and reference.registry and reference.registry.models
+                else "not_evaluated"
+            )
+            if mode == "real"
+            else "synthetic",
+            "model_registration_count": len(reference.registry.models)
+            if reference and reference.registry
+            else 0,
+            "test_frozen": data.references.resolve().status == "approved"
+            if mode == "real"
+            else False,
+            "reference": data.references.resolve().public()
+            if mode == "real"
+            else {"token": "synthetic-geometric-v1", "status": "synthetic", "approved": False},
             "dvc": "suspended",
             "integrity": {
                 "proof": "Previous complete SHA scan",
@@ -535,21 +734,76 @@ def create_app(
         # jsonable_encoder traversal over tens of thousands of graph elements.
         return JSONResponse(data.graph(mode))
 
+    @app.get("/api/v1/graph/components")
+    def graph_components(mode: Mode = "real"):
+        from collections import Counter
+
+        value = data.graph(mode)
+        counts = Counter(n.get("component", 0) for n in value["nodes"])
+        critical = Counter(
+            n.get("component", 0)
+            for n in value["nodes"]
+            if n.get("bridge") or n.get("articulation")
+        )
+        return {
+            "synthetic": mode == "synthetic",
+            "components": [
+                {"id": c, "nodes": n, "critical_nodes": critical[c]}
+                for c, n in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+            ],
+        }
+
+    @app.get("/api/v1/graph/subgraph")
+    def subgraph(
+        mode: Mode = "real",
+        component: Annotated[int, Query(ge=0, le=100000)] = 0,
+        offset: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=50000)] = 1800,
+    ):
+        value = data.graph(mode)
+        candidates = [i for i, n in enumerate(value["nodes"]) if n.get("component", 0) == component]
+        selected = candidates[offset : offset + limit]
+        indices = {original: i for i, original in enumerate(selected)}
+        edges = [
+            [indices[a], indices[b]] for a, b in value["edges"] if a in indices and b in indices
+        ]
+        return JSONResponse(
+            {
+                **value,
+                "nodes": [value["nodes"][i] for i in selected],
+                "edges": edges,
+                "bridge_edges": [
+                    [indices[a], indices[b]]
+                    for a, b in value.get("bridge_edges", [])
+                    if a in indices and b in indices
+                ],
+                "component_total_nodes": len(candidates),
+                "offset": offset,
+                "limit": limit,
+                "has_more": offset + limit < len(candidates),
+                "scope": "induced_subgraph_no_heldout_labels",
+            }
+        )
+
+    @app.get("/api/v1/references")
+    def references():
+        return data.references.resolve().public()
+
     @app.get("/api/v1/projection")
     def projection(mode: Mode = "real"):
         from sklearn.decomposition import PCA
         from sklearn.preprocessing import StandardScaler
 
         if mode == "real":
-            frame = data.read(CATALOGUE)
-            training = data.read(TRAIN)
+            snapshot = data.references.resolve().require()
+            frame, training = snapshot.catalogue, snapshot.train
             if frame is None or training is None:
                 raise HTTPException(503, "Training quality features unavailable")
             columns = ["image_width", "image_height", "brightness", "contrast", "blur_variance"]
             frame = frame.filter(
                 pl.col("image_id").is_in(training["image_id"].implode())
                 & (pl.col("usage_status") == "reviewed")
-                & pl.col("license").is_not_null()
+                & (pl.col("license").str.strip_chars().str.len_chars() > 0)
             ).sort("image_id")
             values = frame.select(columns).to_numpy().astype(float)
             valid = np.isfinite(values).all(axis=1)
@@ -609,21 +863,46 @@ def create_app(
     @app.get("/api/v1/reviews")
     def reviews(
         mode: Mode = "real",
+        population: Population = "historical",
         page: Annotated[int, Query(ge=1)] = 1,
         size: Annotated[int, Query(ge=1, le=50)] = 10,
         status: Literal["all", "pending", "conflict", "agreed"] = "all",
+        level: Literal["all", "A", "B", "C", "D"] = "all",
+        search: Annotated[str, Query(max_length=100)] = "",
+        reviewer: Annotated[str, Query(max_length=100)] = "",
+        own_pending: bool = False,
     ):
-        pairs = data.pairs(mode)
-        store = data.store(mode)
-        records, revision = store.snapshot()
-        consensus = store.consensus(pairs, records)
-        filtered = [r for r in consensus if status == "all" or r["status"] == status]
+        pairs, records, revision, consensus, protocol = data.review_snapshot(mode, population)
+        metadata = {fingerprint(sorted([p["left"], p["right"]])): p for p in pairs}
+        own = {
+            r["pair_id"] for r in records if r["reviewer"].casefold() == reviewer.strip().casefold()
+        }
+        filtered = [
+            r
+            for r in consensus
+            if (status == "all" or r["status"] == status)
+            and (level == "all" or metadata[r["pair_id"]].get("level", "C") == level)
+            and (not own_pending or r["pair_id"] not in own)
+            and (
+                not search
+                or search.casefold()
+                in " ".join(
+                    [
+                        data.pseudo(r["left"]),
+                        data.pseudo(r["right"]),
+                        metadata[r["pair_id"]].get("level", "C"),
+                    ]
+                ).casefold()
+            )
+        ]
         items = [
             {
                 **{k: r[k] for k in ["status", "reviewer_count", "decision"]},
                 "id": data.pseudo(r["pair_id"]),
                 "left": data.pseudo(r["left"]) if mode == "real" else r["left"],
                 "right": data.pseudo(r["right"]) if mode == "real" else r["right"],
+                "priority": metadata[r["pair_id"]].get("level", "C"),
+                "critical_link": bool(metadata[r["pair_id"]].get("quotient_bridge")),
             }
             for r in filtered[(page - 1) * size : page * size]
         ]
@@ -631,6 +910,7 @@ def create_app(
             "items": items,
             "total": len(filtered),
             "revision": revision,
+            "protocol_token": fingerprint(protocol),
             "records": len(records),
             "conflicts": sum(r["status"] == "conflict" for r in consensus),
             "agreed": sum(r["status"] == "agreed" for r in consensus),
@@ -638,13 +918,21 @@ def create_app(
             or os.environ.get("DERMASCAN_ALLOW_REAL_REVIEWS") == "1",
             "identity": "locally declared, not authenticated",
             "synthetic": mode == "synthetic",
+            "population": population,
+            "population_total": len(pairs),
+            "individual_reviewed_pairs": len(own),
         }
 
     @app.post("/api/v1/reviews")
-    def save_review(vote: Vote, mode: Mode = "synthetic"):
+    def save_review(vote: Vote, mode: Mode = "synthetic", population: Population = "historical"):
         if mode == "real" and os.environ.get("DERMASCAN_ALLOW_REAL_REVIEWS") != "1":
             raise HTTPException(403, "Real review writes disabled; explicit local opt-in required")
-        pairs = data.pairs(mode)
+        protocol_token = fingerprint(data.store(mode, population).protocol)
+        if (
+            mode == "real" or vote.protocol_token is not None
+        ) and vote.protocol_token != protocol_token:
+            raise HTTPException(409, "Review protocol changed; reload this population")
+        pairs = data.pairs(mode, population)
         pair = next(
             (
                 r
@@ -656,7 +944,7 @@ def create_app(
         if pair is None:
             raise HTTPException(404, "Pair unavailable")
         try:
-            data.store(mode).append(
+            data.store(mode, population, writable=True).append(
                 pair,
                 vote.reviewer,
                 vote.decision,
@@ -670,17 +958,17 @@ def create_app(
         return {"saved": True, "synthetic": mode == "synthetic"}
 
     @app.get("/api/v1/reviews/export")
-    def review_export(mode: Mode = "synthetic"):
+    def review_export(mode: Mode = "synthetic", population: Population = "historical"):
         if mode != "synthetic":
             raise HTTPException(
                 403, "Identified medical review exports remain local to the established P2 workflow"
             )
-        store = data.store(mode)
+        store = data.store(mode, population)
         records, revision = store.snapshot()
         return {
             "synthetic": True,
             "records": records,
-            "consensus": store.consensus(data.pairs(mode), records),
+            "consensus": store.consensus(data.pairs(mode, population), records),
             "revision": revision,
         }
 
@@ -689,12 +977,13 @@ def create_app(
         pair_id: Annotated[str, Query(max_length=80)],
         mode: Mode = "synthetic",
         reviewer: Annotated[str, Query(max_length=100)] = "",
+        population: Population = "historical",
     ):
-        pairs = data.pairs(mode)
+        pairs = data.pairs(mode, population)
         allowed = {data.pseudo(fingerprint(sorted([p["left"], p["right"]]))) for p in pairs}
         if pair_id not in allowed:
             raise HTTPException(404, "Pair unavailable")
-        records, revision = data.store(mode).snapshot()
+        records, revision = data.store(mode, population).snapshot()
         matching = [r for r in records if data.pseudo(r["pair_id"]) == pair_id]
         latest = {
             r["pair_id"] for r in records if r["reviewer"].casefold() == reviewer.strip().casefold()
@@ -718,8 +1007,17 @@ def create_app(
         }
 
     @app.get("/api/v1/images/{identifier}")
-    def image(identifier: str, mode: Mode = "synthetic", mask: bool = False, contour: bool = False):
-        value = data.image(identifier, mode, mask or contour)
+    def image(
+        identifier: str,
+        mode: Mode = "synthetic",
+        mask: bool = False,
+        contour: bool = False,
+        purpose: Literal["training", "review"] = "training",
+        population: Population = "historical",
+    ):
+        value = data.image(
+            identifier, mode, mask or contour, review=purpose == "review", population=population
+        )
         if contour:
             binary = value.convert("L")
             value = ImageChops.subtract(binary, binary.filter(ImageFilter.MinFilter(3)))
@@ -764,14 +1062,9 @@ def create_app(
     @app.get("/api/v1/evaluation")
     def evaluation(mode: Mode = "real"):
         if mode == "real":
-            return {
-                "synthetic": False,
-                "status": "not_evaluated",
-                "models": [
-                    {"name": n, "status": "not_evaluated"} for n in ["M0", "M1", "M2", "M3"]
-                ],
-                "metrics": None,
-            }
+            from dermascan.official_results import model_states
+
+            return model_states(data.root, data.references.resolve())
         value = data.read("reports/synthetic-smoke-v0.6.0-release/evaluation/metrics.json")
         if value is None:
             return {"synthetic": True, "status": "unavailable", "metrics": None}
@@ -785,45 +1078,20 @@ def create_app(
         }
 
     @app.get("/api/v1/pipeline")
-    def pipeline():
-        steps = [
-            ("Acquisition", "reports/v0.6.0/sources/source_checks.json"),
-            ("Ingestion", CATALOGUE),
-            ("Audit", "reports/real/unified-v0.5.0/audit/audit.json"),
-            ("Déduplication", "reports/v0.4.0/review/queue_summary.json"),
-            ("Harmonisation", CATALOGUE),
-            ("Découpage", "data/splits/v0.4.0/allhash_guard_unique/split_manifest.json"),
-            ("Approbation", None),
-            ("Gel", None),
-            ("Prédictions", None),
-            ("Calibration", None),
-            ("Évaluation", None),
-            ("Rapports", "docs/p2/REPORT_V06.md"),
-        ]
-        items = []
-        for index, (name, relative) in enumerate(steps):
-            path = safe_path(data.root, relative) if relative else None
-            exists = path is not None and path.is_file()
-            items.append(
-                {
-                    "id": str(index),
-                    "name": name,
-                    "status": "artifact_present"
-                    if exists
-                    else "human_pending"
-                    if index in [6, 7]
-                    else "not_available",
-                    "modified_utc": datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat()
-                    if exists and path
-                    else None,
-                    "duration_seconds": None,
-                    "sha256": sha256(path) if exists and path else None,
-                    "evidence": "Local artifact, not proof of a new execution"
-                    if exists
-                    else "No verified execution",
-                }
-            )
-        return {"steps": items, "trigger_sensitive_operations": False}
+    def pipeline(mode: Mode = "real"):
+        from dermascan.official_results import model_states
+        from dermascan.research_pipeline import pipeline_states
+
+        pipeline_root = data.root if mode == "real" else data.state / "synthetic-science"
+        snapshot = (
+            data.references.resolve()
+            if mode == "real"
+            else ReferenceResolver(pipeline_root, "synthetic").resolve()
+        )
+        return {
+            **pipeline_states(pipeline_root, snapshot, model_states(pipeline_root, snapshot)),
+            "synthetic": mode == "synthetic",
+        }
 
     @app.get("/api/v1/reports")
     def reports():
