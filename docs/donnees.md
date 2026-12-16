@@ -47,6 +47,20 @@ Biopsie (histo) `5 340 images` (53,3 %), suivi (follow_up) `3 704` (37,0 %), con
 
 **Les classes de diagnostic diffèrent de HAM10000** : table de correspondance à valider avec P3.
 
+## DDI
+
+### DDI : constats de l'audit
+
+`656 images` de 570 patients, 78 maladies. 
+
+`Teinte de peau (échelle de Fitzpatrick regroupée)` : I-II 208, III-IV 241, V-VI 207. 
+
+`Cas malins` : 49, 74 et 48 respectivement (171 au total). 
+
+`Jeu réservé à l'évaluation externe` : le modèle n'est jamais entraîné dessus. Beaucoup de diagnostics (verrues, kystes, mycosis fongoïde, etc.) n'existent pas dans HAM10000 : l'évaluation se fait en binaire (malignant) par teinte, avec nombre d'images et intervalle de confiance. 
+
+**Les images ne sont ni partagées ni versionnées (data/ ignoré) et restent sur le poste de chaque membre qui a demandé l'accès.**
+
 
 ## Contraintes d'usage
 - Usage non commercial uniquement pour HAM10000, DDI et PanDerm.
