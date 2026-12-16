@@ -62,7 +62,7 @@ uvicorn [à compléter : module]:app --reload
 
 Routes prévues : `POST /analyze`, `GET /health`, `GET /model-info`, `GET /metrics`, documentation interactive sur `GET /docs`.
 
-Poids du modèle : à télécharger depuis [Google drive](https://drive.google.com/file/d/15O0tOn765eeypYwy2u4s38abMiTlUpWE/view?usp=drive_link) et à placer dans `data/raw`.
+Poids du modèle : à télécharger depuis [Google drive](https://drive.google.com/drive/folders/1LtavU03EO1PNIopt2MtsSTckRvAjv_Pl?usp=drive_link) et à placer dans `data/raw`.
 
 ## Organisation de l'équipe
 
