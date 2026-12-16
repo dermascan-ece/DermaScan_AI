@@ -35,6 +35,19 @@ Biopsie (histo) `5 340 images` (53,3 %), suivi (follow_up) `3 704` (37,0 %), con
 
 **Limite : pas de teinte de peau.** HAM10000 n'a pas de colonne de teinte et provient surtout de patients à peau claire. Les performances par teinte (exigence F6) ne peuvent pas être mesurées avec ce seul jeu. Elles reposent sur PAD-UFES-20 et DDI (à compléter après l'audit de leurs métadonnées).
 
+## PAD-UFES-20
+
+### PAD-UFES-20 : constats de l'audit (notebook 03)
+
+`2 298 images`, `1 373 patients`, `1 891 lésions`, `26 colonnes`. Photos de smartphone, Brésil. La teinte de peau (échelle de Fitzpatrick, colonne fitspatrick) n'est renseignée que pour 1 494 images (65 %). 
+
+**Répartition** : I-II 1 029, III-IV 454, V-VI 11. Les 804 images sans teinte sont toutes ACK, NEV ou SEK et n'ont aucune donnée clinique du questionnaire ; tous les BCC, SCC et MEL ont une teinte. Seulement 52 mélanomes (38 en I-II, 14 en III-IV, 0 en V-VI). 
+
+**Les teintes foncées (11 images) sont trop rares pour évaluer le modèle** : l'évaluation par teinte foncée repose sur DDI. Découpage par patient_id. 
+
+**Les classes de diagnostic diffèrent de HAM10000** : table de correspondance à valider avec P3.
+
+
 ## Contraintes d'usage
 - Usage non commercial uniquement pour HAM10000, DDI et PanDerm.
 - DDI : chaque membre s'inscrit lui-même ; les images ne sont ni partagées (pas de Drive commun), ni publiées dans le dépôt.
