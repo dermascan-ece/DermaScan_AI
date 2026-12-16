@@ -35,6 +35,14 @@ Biopsie (histo) `5 340 images` (53,3 %), suivi (follow_up) `3 704` (37,0 %), con
 
 **Limite : pas de teinte de peau.** HAM10000 n'a pas de colonne de teinte et provient surtout de patients à peau claire. Les performances par teinte (exigence F6) ne peuvent pas être mesurées avec ce seul jeu. Elles reposent sur PAD-UFES-20 et DDI (à compléter après l'audit de leurs métadonnées).
 
+## ISIC 2016
+
+### ISIC 2016 : constats de l'audit (notebook 02)
+`900 images d'entraînement` (727 bénignes, 173 malignes ; 19,2 %) et 379 de test (304 bénignes, 75 malignes ; 19,8 %). Étiquette binaire bénin/malin uniquement (le test est codé 0.0/1.0, 1.0 = malin). *Aucun doublon*, *aucune image commune entre entraînement et test*, *aucune valeur manquante*. Aucune métadonnée (âge, sexe, localisation, teinte de peau) ni identifiant de lésion : l'absence de doublons de lésions ne peut pas être vérifiée et la teinte n'est pas mesurable (observation visuelle : teintes majoritairement claires, non quantifiée). Images de dermoscopie, comme HAM10000, donc différentes des photos de smartphone attendues en production. Rôle prévu : évaluation binaire complémentaire (75 cas malins seulement). 
+
+**Licence à vérifier image par image.**
+
+
 ## PAD-UFES-20
 
 ### PAD-UFES-20 : constats de l'audit (notebook 03)
@@ -49,7 +57,7 @@ Biopsie (histo) `5 340 images` (53,3 %), suivi (follow_up) `3 704` (37,0 %), con
 
 ## DDI
 
-### DDI : constats de l'audit
+### DDI : constats de l'audit (notebook 04)
 
 `656 images` de 570 patients, 78 maladies. 
 
