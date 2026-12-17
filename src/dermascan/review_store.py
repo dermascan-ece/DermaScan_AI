@@ -3,6 +3,7 @@
 import json
 import sqlite3
 from collections import Counter
+from collections.abc import Callable
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
@@ -47,6 +48,7 @@ class ReviewStore:
         confidence: float,
         timestamp: str,
         expected_revision: int | None = None,
+        validate: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         if self.read_only:
             raise PermissionError("This review store was opened read-only")
@@ -88,6 +90,8 @@ class ReviewStore:
                 "INSERT INTO reviews (pair_id, reviewer, protocol, payload) VALUES (?,?,?,?)",
                 (pair_id, reviewer.strip().casefold(), self.protocol, json.dumps(record)),
             )
+            if validate is not None:
+                validate()
             connection.commit()
         return record
 

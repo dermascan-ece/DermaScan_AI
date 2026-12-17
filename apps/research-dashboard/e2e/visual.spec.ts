@@ -84,6 +84,15 @@ for (const theme of ["dark", "light"]) {
         await expect(
           page.getByRole("heading", { name: "ROC descriptive" }),
         ).toBeVisible();
+      if (index === 5) {
+        // A full-page capture includes charts that a reader reaches by scrolling.
+        const charts = page.locator(".chart");
+        for (let chart = 0; chart < (await charts.count()); chart++) {
+          await charts.nth(chart).scrollIntoViewIfNeeded();
+          await expect(charts.nth(chart).locator("canvas").first()).toBeVisible();
+        }
+        await page.evaluate(() => window.scrollTo(0, 0));
+      }
       if (index === 6) await expect(page.locator(".react-flow")).toBeVisible();
       await page.waitForTimeout(200);
       expect(

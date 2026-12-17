@@ -10,6 +10,7 @@ export function useData<T>(path: string, enabled = true) {
     enabled,
     queryFn: ({ signal }) => api<T>(path, signal, undefined, reference),
     staleTime: 5000,
+    gcTime: 30000,
     retry: 1,
   });
 }
@@ -45,7 +46,7 @@ export function Empty({
   return (
     <div className="empty">
       <FlaskConical size={36} />
-      <h3>{title}</h3>
+      <h2 className="scientific-heading">{title}</h2>
       <p>{children || "Aucune donnée vérifiée disponible dans cet espace."}</p>
     </div>
   );

@@ -46,6 +46,10 @@ export default function GraphExplorer({ mode }: { mode: Mode }) {
     components: { id: number; nodes: number; critical_nodes?: number }[];
   }>("graph/components?mode=" + mode, kind === "graph");
   useEffect(() => {
+    if (!three && window.innerWidth <= 800) {
+      setGpu("WebGL / alternative 2D");
+      return;
+    }
     let active = true;
     const adapter = (
       navigator as Navigator & {
@@ -70,7 +74,7 @@ export default function GraphExplorer({ mode }: { mode: Mode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [three]);
   useEffect(() => {
     setSelected([]);
     setTable(0);
@@ -223,7 +227,7 @@ export default function GraphExplorer({ mode }: { mode: Mode }) {
       </div>
       {hierarchy && (
         <section className="panel">
-          <h3>Groupes de navigation</h3>
+          <h2 className="scientific-heading">Groupes de navigation</h2>
           <p>
             Une composante ne constitue pas une identité clinique. Choisir un
             groupe charge sa représentation détaillée.
@@ -384,7 +388,9 @@ export default function GraphExplorer({ mode }: { mode: Mode }) {
       </section>
       {kind === "graph" && (
         <section className="panel graph-inspection">
-          <h3>Relations accessibles et liens critiques</h3>
+          <h2 className="scientific-heading">
+            Relations accessibles et liens critiques
+          </h2>
           <label>
             <input
               type="checkbox"
@@ -449,7 +455,7 @@ export default function GraphExplorer({ mode }: { mode: Mode }) {
         </section>
       )}
       <section className="panel graph-inspection">
-        <h3>Inspection accessible des nœuds</h3>
+        <h2 className="scientific-heading">Inspection accessible des nœuds</h2>
         <p>
           Maj + clic pour sélectionner plusieurs nœuds ; deux sélections
           calculent un plus court chemin non pondéré dans le graphe filtré.

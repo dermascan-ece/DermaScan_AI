@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from dermascan.io import write_json
-from dermascan.research_api import create_app
+from dermascan.research_api import BOUND_ARTIFACTS, create_app
 from dermascan.review_store import ReviewConflict, ReviewStore
 
 # Arbitrary generated unit records, registered explicitly; never actual approvals.
@@ -77,7 +77,14 @@ def register_unit_candidate(root):
             namespace="real",
             catalogue_version="SYNTHETIC-unit-records",
             catalogue=file_ref(root, catalogue),
-            artifacts={"mask_parent_catalogue": file_ref(root, catalogue)},
+            artifacts={
+                **{
+                    key: file_ref(root, root / name)
+                    for name, key in BOUND_ARTIFACTS.items()
+                    if (root / name).is_file()
+                },
+                "mask_parent_catalogue": file_ref(root, catalogue),
+            },
             candidate=SplitRef(manifest=file_ref(root, directory / "split_manifest.json")),
         ),
     )
@@ -421,11 +428,12 @@ def test_real_masks_require_provenance_parent_hash_and_confined_path(tmp_path):
     assert c.get(url + "&contour=true").status_code == 200
     record["storage_path"] = str(tmp_path.parent / "outside-mask.png")
     pl.DataFrame([record]).write_parquet(catalogue)
-    assert c.get(url).status_code == 403  # Catalogue no longer matches approved provenance.
+    assert c.get(url).status_code == 503  # Changed registered artifact fails closed.
     write_json(
         provenance,
         {"research_use_rights_verified": True, "local_mask_catalogue_sha256": sha256(catalogue)},
     )
+    register_unit_candidate(tmp_path)  # Explicitly rebind the generated fixture only.
     assert c.get(url).status_code == 409  # Even a bound catalogue cannot escape the root.
 
 

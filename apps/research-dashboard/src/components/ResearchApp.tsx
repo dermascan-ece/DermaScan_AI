@@ -7,7 +7,6 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { motion, useReducedMotion } from "motion/react";
 import {
   Atom,
   ArrowUpRight,
@@ -78,15 +77,16 @@ function App({ initialPage }: { initialPage: number }) {
     [search, setSearch] = useState(""),
     [menu, setMenu] = useState(false),
     [small, setSmall] = useState(false);
-  const reduced = useReducedMotion();
+  const [modeReady, setModeReady] = useState(false);
   const [animated, setAnimated] = useState(true);
-  const overview = useData<Overview>("overview?mode=" + mode);
+  const overview = useData<Overview>("overview?mode=" + mode, modeReady);
   const client = useQueryClient();
   const [presenting, setPresenting] = useState(false),
     [presentationMessage, setPresentationMessage] = useState("");
   useEffect(() => {
     if (new URLSearchParams(location.search).get("mode") === "synthetic")
       setMode("synthetic");
+    setModeReady(true);
     const back = () => {
       const found = PAGE_PATHS.indexOf(location.pathname);
       setPage(found < 0 ? 0 : found);
@@ -267,99 +267,108 @@ function App({ initialPage }: { initialPage: number }) {
               </button>
             </div>
           </div>
-          {mode === "synthetic" && (
-            <div className="notice demo" role="status">
-              DÉMONSTRATION SYNTHÉTIQUE — formes générées et résultats du smoke
-              test Python. Aucun résultat clinique.
+          {modeReady ? (
+            <>
+              {mode === "synthetic" && (
+                <div className="notice demo" role="status">
+                  DÉMONSTRATION SYNTHÉTIQUE — formes générées et résultats du
+                  smoke test Python. Aucun résultat clinique.
+                </div>
+              )}
+              <div key={page}>
+                <div className="page-heading">
+                  <div>
+                    <p className="eyebrow">
+                      DERMASCANAI / {String(page + 1).padStart(2, "0")}
+                    </p>
+                    <h1>{pages[page][0]}</h1>
+                    <p className="subtitle">
+                      {
+                        [
+                          "Observer les données. Comprendre les liens. Construire la preuve.",
+                          "Une lecture précise des sources, de leurs droits et de leurs limites.",
+                          "Des hypothèses visuelles à examiner, jamais des identités cliniques confirmées.",
+                          "Des décisions traçables. Des désaccords visibles. Une reprise sans perte.",
+                          "Des annotations de surface, sans reconstruction anatomique.",
+                          "La rigueur du moteur Python, sans chiffres inventés.",
+                          "Chaque étape reliée à ses preuves et à ses dépendances.",
+                          "La science reste vérifiable, du protocole aux livrables.",
+                        ][page]
+                      }
+                    </p>
+                  </div>
+                  <button
+                    className="button secondary"
+                    onClick={() => client.invalidateQueries()}
+                  >
+                    <RefreshCw size={15} />
+                    Actualiser
+                  </button>
+                </div>
+                <div className="presentation-bar">
+                  {!presenting ? (
+                    <button onClick={presentation}>
+                      Présenter la démo synthétique
+                    </button>
+                  ) : (
+                    <>
+                      <strong>VISITE SYNTHÉTIQUE · {page + 1} / 8</strong>
+                      <button
+                        disabled={page === 0}
+                        onClick={() => go(page - 1)}
+                      >
+                        Étape précédente
+                      </button>
+                      <button
+                        disabled={page === 7}
+                        onClick={() => go(page + 1)}
+                      >
+                        Étape suivante
+                      </button>
+                      <button
+                        onClick={() => {
+                          setPresenting(false);
+                          if (document.fullscreenElement)
+                            void document.exitFullscreen();
+                        }}
+                      >
+                        Quitter la présentation
+                      </button>
+                    </>
+                  )}
+                  <span role="status">{presentationMessage}</span>
+                </div>
+                {page === 0 && <HomeHero go={go} />}
+                {overview.isError ? (
+                  <ErrorState
+                    error={overview.error}
+                    retry={() => overview.refetch()}
+                  />
+                ) : overview.isPending ? (
+                  <div className="skeleton" role="status">
+                    Lecture des artefacts locaux…
+                  </div>
+                ) : (
+                  <ReferenceGate mode={mode}>
+                    {page === 0 && <Home summary={overview.data} go={go} />}
+                    {page === 1 && (
+                      <DatasetView summary={overview.data} mode={mode} />
+                    )}
+                    {page === 2 && <Universe mode={mode} />}
+                    {page === 3 && <Review mode={mode} />}
+                    {page === 4 && <Masks mode={mode} />}
+                    {page === 5 && <Evaluation mode={mode} />}
+                    {page === 6 && <PipelineView mode={mode} />}
+                    {page === 7 && <Reports />}
+                  </ReferenceGate>
+                )}
+              </div>
+            </>
+          ) : (
+            <div style={{ minHeight: 700 }} role="status">
+              Chargement de l’espace…
             </div>
           )}
-          <motion.div
-            key={page}
-            initial={false}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2 }}
-          >
-            <div className="page-heading">
-              <div>
-                <p className="eyebrow">
-                  DERMASCANAI / {String(page + 1).padStart(2, "0")}
-                </p>
-                <h1>{pages[page][0]}</h1>
-                <p className="subtitle">
-                  {
-                    [
-                      "Observer les données. Comprendre les liens. Construire la preuve.",
-                      "Une lecture précise des sources, de leurs droits et de leurs limites.",
-                      "Des hypothèses visuelles à examiner, jamais des identités cliniques confirmées.",
-                      "Des décisions traçables. Des désaccords visibles. Une reprise sans perte.",
-                      "Des annotations de surface, sans reconstruction anatomique.",
-                      "La rigueur du moteur Python, sans chiffres inventés.",
-                      "Chaque étape reliée à ses preuves et à ses dépendances.",
-                      "La science reste vérifiable, du protocole aux livrables.",
-                    ][page]
-                  }
-                </p>
-              </div>
-              <button
-                className="button secondary"
-                onClick={() => client.invalidateQueries()}
-              >
-                <RefreshCw size={15} />
-                Actualiser
-              </button>
-            </div>
-            <div className="presentation-bar">
-              {!presenting ? (
-                <button onClick={presentation}>
-                  Présenter la démo synthétique
-                </button>
-              ) : (
-                <>
-                  <strong>VISITE SYNTHÉTIQUE · {page + 1} / 8</strong>
-                  <button disabled={page === 0} onClick={() => go(page - 1)}>
-                    Étape précédente
-                  </button>
-                  <button disabled={page === 7} onClick={() => go(page + 1)}>
-                    Étape suivante
-                  </button>
-                  <button
-                    onClick={() => {
-                      setPresenting(false);
-                      if (document.fullscreenElement)
-                        void document.exitFullscreen();
-                    }}
-                  >
-                    Quitter la présentation
-                  </button>
-                </>
-              )}
-              <span role="status">{presentationMessage}</span>
-            </div>
-            {page === 0 && <HomeHero go={go} />}
-            {overview.isError ? (
-              <ErrorState
-                error={overview.error}
-                retry={() => overview.refetch()}
-              />
-            ) : overview.isPending ? (
-              <div className="skeleton" role="status">
-                Lecture des artefacts locaux…
-              </div>
-            ) : (
-              <ReferenceGate mode={mode}>
-                {page === 0 && <Home summary={overview.data} go={go} />}
-                {page === 1 && (
-                  <DatasetView summary={overview.data} mode={mode} />
-                )}
-                {page === 2 && <Universe mode={mode} />}
-                {page === 3 && <Review mode={mode} />}
-                {page === 4 && <Masks mode={mode} />}
-                {page === 5 && <Evaluation mode={mode} />}
-                {page === 6 && <PipelineView mode={mode} />}
-                {page === 7 && <Reports />}
-              </ReferenceGate>
-            )}
-          </motion.div>
           <footer>
             <span>DermaScanAI Research / P2</span>
             <label>

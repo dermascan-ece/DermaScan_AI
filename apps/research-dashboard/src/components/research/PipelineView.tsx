@@ -5,7 +5,14 @@ import { api, type Step, type Mode } from "@/lib/api";
 import { PIPELINE_LABELS } from "@/lib/scientific-display";
 import { useData, ErrorState } from "./shared";
 import { Check, Activity } from "lucide-react";
-const Pipeline = dynamic(() => import("@/components/Pipeline"), { ssr: false });
+const Pipeline = dynamic(() => import("@/components/Pipeline"), {
+  ssr: false,
+  loading: () => (
+    <div className="flow" role="status">
+      Chargement du pipeline…
+    </div>
+  ),
+});
 export default function PipelineView({ mode = "real" }: { mode?: Mode }) {
   const q = useData<{ steps: Step[] }>("pipeline?mode=" + mode);
   return (
@@ -39,7 +46,7 @@ export default function PipelineView({ mode = "real" }: { mode?: Mode }) {
                     )}{" "}
                     {PIPELINE_LABELS[s.status] ?? "État non reconnu"}
                   </span>
-                  <h3>{s.name}</h3>
+                  <h2 className="scientific-heading">{s.name}</h2>
                   <p>{s.evidence}</p>
                   <p>
                     {s.modified_utc

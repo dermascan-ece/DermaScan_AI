@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -34,6 +35,21 @@ from dermascan.static_csp import static_policy
 
 Mode = Literal["real", "synthetic"]
 Population = Literal["historical", "structural", "cross"]
+BOUND_ARTIFACTS = {
+    "reports/v0.4.0/review/queue.json": "review_historical",
+    "reports/v0.5.0/graph/review/queue.json": "review_structural",
+    "reports/v0.5.0/cross_dataset_review/queue.json": "review_cross",
+    "data/unified/v0.3.0/ham_conservative.parquet": "mask_parent_catalogue",
+    "data/unified/v0.4.0/unified_catalogue.parquet": "review_cross_catalogue",
+    "data/unified/v0.5.0/ham_unique.parquet": "review_structural_catalogue",
+    "data/unified/v0.3.0/auxiliary_masks.parquet": "mask_catalogue",
+    "reports/v0.4.0/mask_provenance.json": "mask_provenance",
+    "reports/v0.5.0/masks/mask_audit_summary.json": "mask_audit",
+    "docs/p2/REPORT_V06.md": "reports",
+    "RECETTE_COMPLETE_P2.md": "report_acceptance",
+    "docs/p2/FREEZE_PROTOCOL.md": "report_protocol",
+}
+
 POPULATIONS = {
     "historical": (
         "reports/v0.4.0/review/queue.json",
@@ -130,6 +146,15 @@ class ResearchData:
             return None
         if path.suffix != ".parquet" and path.stat().st_size > 30_000_000:
             raise ValueError("Report size limit")
+        if relative in BOUND_ARTIFACTS:
+            snapshot = self.references.resolve().require()
+            ref = (
+                snapshot.registry.artifacts.get(BOUND_ARTIFACTS[relative])
+                if snapshot.registry
+                else None
+            )
+            if ref is None or ref.checked(self.root) != path:
+                raise ValueError("Historical artifact not registered for this reference")
         with self.lock:
             stamp = sha256(path)
             old = self.cache.get(relative)
@@ -285,7 +310,7 @@ class ResearchData:
                 & (pl.col("license").str.strip_chars().str.len_chars() > 0)
             )
             allowed = set(frame["image_id"])
-            pairs = (self.read(source_files[0]) or []) + (self.read(source_files[1]) or [])
+            pairs = self.pairs(mode, "historical") + self.pairs(mode, "cross")
             pairs = [p for p in pairs if {p["left"], p["right"]}.issubset(allowed)]
             graph = evidence_graph(frame, pairs)
             identifiers = sorted(graph.nodes)
@@ -340,6 +365,26 @@ class ResearchData:
         frame = snapshot.catalogue
         if frame is None:
             return []
+        if not queue:
+            return []
+        historical = self.read(POPULATIONS[population][1])
+        if not isinstance(historical, pl.DataFrame):
+            raise ValueError("Historical pair catalogue unavailable")
+        endpoints = {pair[side] for pair in queue for side in ("left", "right")}
+        compared = (
+            frame.filter(pl.col("image_id").is_in(list(endpoints)))
+            .select("image_id", "image_hash")
+            .join(
+                historical.select("image_id", "image_hash"),
+                on="image_id",
+                suffix="_historical",
+                how="left",
+            )
+        )
+        if compared.filter(
+            ~pl.col("image_hash").eq_missing(pl.col("image_hash_historical"))
+        ).height:
+            raise ValueError("Historical pair photograph changed; review provenance required")
         stamp = (snapshot.token, self.cache.get(queue_path, (None,))[0])
         key = "pairs:" + population
         cached = self.cache.get(key)
@@ -370,6 +415,8 @@ class ResearchData:
                 read_only=not writable,
             )
         queue_name, catalogue_name, ledger_name = POPULATIONS[population]
+        self.read(queue_name)
+        self.read(catalogue_name)
         queue, catalogue = self.root / queue_name, self.root / catalogue_name
         return ReviewStore(
             self.root / ledger_name,
@@ -526,6 +573,15 @@ def create_app(
 
     async def process_boundaries(request: Request, call_next):
         started = time.perf_counter()
+        # Host headers and declared reviewers are not authentication. Never serve
+        # this private operator adapter to a remote peer, even if misbound.
+        if request.client and request.client.host not in {"127.0.0.1", "::1", "testclient"}:
+            return JSONResponse({"error": {"code": "local_only"}}, status_code=403)
+        if os.environ.get("DERMASCAN_RESEARCH_AUDIENCE", "p2") == "p3" and (
+            request.url.path.startswith(("/api/v1/reviews", "/api/v1/graph", "/api/v1/masks"))
+            or request.query_params.get("purpose") == "review"
+        ):
+            return JSONResponse({"error": {"code": "p2_operator_only"}}, status_code=403)
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
             origin = request.headers.get("origin")
             if request.headers.get("x-p2-research") != "1" or (
@@ -547,16 +603,47 @@ def create_app(
                     status_code=413,
                 )
         try:
+            if (
+                request.url.path == "/api/v1/reviews/export"
+                and request.query_params.get("mode") == "real"
+            ):
+                return JSONResponse({"error": {"code": "p2_operator_only"}}, status_code=403)
+            if (
+                request.url.path == "/api/v1/reviews"
+                and request.method == "POST"
+                and request.query_params.get("mode") == "real"
+                and os.environ.get("DERMASCAN_ALLOW_REAL_REVIEWS") != "1"
+            ):
+                return JSONResponse({"error": {"code": "real_writes_disabled"}}, status_code=403)
             expected_reference = request.headers.get("x-p2-reference") or request.query_params.get(
                 "reference"
             )
             sensitive = request.url.path.startswith(
-                ("/api/v1/catalogue", "/api/v1/projection", "/api/v1/images", "/api/v1/evaluation")
+                (
+                    "/api/v1/catalogue",
+                    "/api/v1/projection",
+                    "/api/v1/images",
+                    "/api/v1/evaluation",
+                    "/api/v1/graph",
+                    "/api/v1/reviews",
+                    "/api/v1/masks",
+                    "/api/v1/pipeline",
+                    "/api/v1/overview",
+                    "/api/v1/reports",
+                )
             )
             token = None
-            default_mode = "synthetic" if request.url.path.startswith("/api/v1/images/") else "real"
+            default_mode = (
+                "synthetic"
+                if (
+                    request.url.path.startswith("/api/v1/images/")
+                    or (request.url.path == "/api/v1/reviews" and request.method == "POST")
+                    or request.url.path in {"/api/v1/reviews/history", "/api/v1/reviews/export"}
+                )
+                else "real"
+            )
             if sensitive and request.query_params.get("mode", default_mode) == "real":
-                initial = data.references.resolve()
+                initial = await run_in_threadpool(data.references.resolve)
                 if request.url.path == "/api/v1/evaluation":
                     token = initial.token if initial.status in {"candidate", "approved"} else None
                 else:
@@ -573,7 +660,7 @@ def create_app(
                         headers={"Cache-Control": "no-store"},
                     )
             response = await call_next(request)
-            current = data.references.resolve(force=True) if token else None
+            current = await run_in_threadpool(data.references.resolve, force=True) if token else None
             if current and (
                 current.token != token or current.status not in {"candidate", "approved"}
             ):
@@ -944,6 +1031,21 @@ def create_app(
         if pair is None:
             raise HTTPException(404, "Pair unavailable")
         try:
+            initial_reference = (
+                data.references.resolve().require().token if mode == "real" else None
+            )
+
+            def validate_reference():
+                if initial_reference is not None:
+                    current = data.references.resolve(force=True)
+                    if current.token != initial_reference or current.status not in {
+                        "candidate",
+                        "approved",
+                    }:
+                        raise ReviewConflict("Scientific reference changed before commit")
+                    if fingerprint(data.store(mode, population).protocol) != protocol_token:
+                        raise ReviewConflict("Review population changed before commit")
+
             data.store(mode, population, writable=True).append(
                 pair,
                 vote.reviewer,
@@ -952,6 +1054,7 @@ def create_app(
                 vote.confidence,
                 datetime.now(UTC).isoformat(),
                 expected_revision=vote.revision,
+                validate=validate_reference,
             )
         except ReviewConflict as error:
             raise HTTPException(409, str(error)) from error
@@ -1118,6 +1221,14 @@ def create_app(
         path = safe_path(data.root, allow[identifier])
         if not path.is_file():
             raise HTTPException(404, "Report unavailable")
+        snapshot = data.references.resolve().require()
+        ref = (
+            snapshot.registry.artifacts.get(BOUND_ARTIFACTS[allow[identifier]])
+            if snapshot.registry
+            else None
+        )
+        if ref is None or ref.checked(data.root) != path:
+            raise HTTPException(503, "Report reference unavailable")
         return Response(
             path.read_bytes(),
             media_type="text/markdown",

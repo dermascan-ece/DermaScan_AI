@@ -803,7 +803,7 @@ footer label {
   margin: 0 auto 18px;
   color: var(--accent);
 }
-.empty h3 {
+.empty .scientific-heading {
   color: var(--text);
   font-size: 20px;
   margin-bottom: 8px;
@@ -972,7 +972,7 @@ footer label {
   grid-template-columns: repeat(4, 1fr);
   gap: 15px;
 }
-.model-list h3 {
+.model-list .scientific-heading {
   margin: 20px 0 10px;
 }
 .model-list svg {
@@ -1288,7 +1288,7 @@ footer label {
   .model-list {
     gap: 10px;
   }
-  .model-list h3 {
+  .model-list .scientific-heading {
     font-size: 12px;
   }
   .report-row {
@@ -1407,4 +1407,14 @@ footer label {
 }
 button:disabled {
   cursor: default;
+}
+
+/* Semantic headings retain the established visual scale. */
+h2.scientific-heading {
+  letter-spacing: normal;
+  font-size: 15px;
+  font-weight: 600;
+}
+.chart {
+  min-height: 260px;
 }

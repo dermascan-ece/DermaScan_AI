@@ -1,12 +1,11 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import Chart from "@/components/VisibleChart";
 import { api, type Mode, type ScientificResult } from "@/lib/api";
 import { useData, ErrorState, Empty } from "./shared";
 import { FlaskConical } from "lucide-react";
 import { useState } from "react";
 import { scientificDisplay, PIPELINE_LABELS } from "@/lib/scientific-display";
-const Chart = dynamic(() => import("@/components/Chart"), { ssr: false });
 export default function Evaluation({ mode }: { mode: Mode }) {
   const [selected, setSelected] = useState("M0");
   const q = useData<{
@@ -53,7 +52,7 @@ export default function Evaluation({ mode }: { mode: Mode }) {
           {(q.data?.models ?? []).map((model) => (
             <section className="panel" key={model.name}>
               <FlaskConical />
-              <h3>{model.name}</h3>
+              <h2 className="scientific-heading">{model.name}</h2>
               <span className="tag">
                 {model.status === "not_evaluated"
                   ? "Non évalué"
@@ -119,7 +118,7 @@ export default function Evaluation({ mode }: { mode: Mode }) {
       </section>
       <div className="two-columns">
         <section className="panel">
-          <h3>ROC descriptive</h3>
+          <h2 className="scientific-heading">ROC descriptive</h2>
           {roc ? (
             <Chart
               label={
@@ -146,7 +145,7 @@ export default function Evaluation({ mode }: { mode: Mode }) {
           )}
         </section>
         <section className="panel">
-          <h3>Risque – couverture</h3>
+          <h2 className="scientific-heading">Risque – couverture</h2>
           <Chart
             label="Risque multiclasse et couverture synthétiques"
             option={{
@@ -167,7 +166,7 @@ export default function Evaluation({ mode }: { mode: Mode }) {
       </div>
       <div className="two-columns">
         <section className="panel">
-          <h3>Précision – rappel</h3>
+          <h2 className="scientific-heading">Précision – rappel</h2>
           {pr ? (
             <Chart
               label={
@@ -193,7 +192,7 @@ export default function Evaluation({ mode }: { mode: Mode }) {
           )}
         </section>
         <section className="panel">
-          <h3>Calibration après ajustement</h3>
+          <h2 className="scientific-heading">Calibration après ajustement</h2>
           <Chart
             label="Fiabilité synthétique, intervalles non vides"
             option={{
@@ -218,11 +217,11 @@ export default function Evaluation({ mode }: { mode: Mode }) {
         </section>
       </div>
       <section className="panel">
-        <h3>
+        <h2 className="scientific-heading">
           {mode === "synthetic"
             ? "Matrice de confusion synthétique"
             : "Matrice de confusion officielle"}
-        </h3>
+        </h2>
         <Chart
           label="Matrice de confusion, valeurs disponibles en texte ci-dessous"
           option={{

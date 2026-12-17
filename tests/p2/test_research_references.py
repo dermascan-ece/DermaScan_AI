@@ -57,6 +57,205 @@ def test_missing_reference_never_falls_back_to_historical_training(tmp_path):
     assert response.status_code == 503 and "OLD_HELDOUT_SECRET" not in response.text
 
 
+@pytest.mark.parametrize(
+    "route",
+    [
+        "graph",
+        "graph/components",
+        "graph/subgraph",
+        "reviews",
+        "reviews/history?pair_id=x&mode=real",
+        "masks",
+        "pipeline",
+        "reports",
+    ],
+)
+def test_stale_reference_rejected_across_scientific_routes(registered, route):
+    root, _, _ = registered
+    client = TestClient(create_app(root, root / "state"))
+    client.app.state.data.references = ReferenceResolver(root, "synthetic")
+    response = client.get("/api/v1/" + route, headers={"X-P2-Reference": "0" * 64})
+    assert response.status_code == 409
+    assert "items" not in response.json()
+
+
+def test_reference_activation_while_graph_read_discards_response(registered, monkeypatch):
+    from threading import Event
+
+    root, _, registry = registered
+    client = TestClient(create_app(root, root / "state"))
+    client.app.state.data.references = ReferenceResolver(root, "synthetic")
+    entered, release = Event(), Event()
+
+    def graph(_mode):
+        entered.set()
+        assert release.wait(20)
+        return {"nodes": [{"id": "SYNTHETIC-OLD-GENERATION"}], "edges": []}
+
+    monkeypatch.setattr(client.app.state.data, "graph", graph)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(client.get, "/api/v1/graph")
+        assert entered.wait(20)
+        try:
+            activate(root, registry.model_copy(update={"catalogue_version": "SYNTHETIC-next"}))
+        finally:
+            release.set()
+        response = future.result(timeout=30)
+    assert response.status_code == 409
+    assert "SYNTHETIC-OLD-GENERATION" not in response.text
+
+
+@pytest.mark.parametrize(
+    "route",
+    [
+        "reviews?mode=real",
+        "graph?mode=real",
+        "masks?mode=real",
+        "images/x?mode=real&purpose=review",
+    ],
+)
+def test_server_side_p3_audience_cannot_be_promoted_by_parameters(tmp_path, monkeypatch, route):
+    monkeypatch.setenv("DERMASCAN_RESEARCH_AUDIENCE", "p3")
+    client = TestClient(create_app(tmp_path, tmp_path / "state"))
+    assert client.get("/api/v1/" + route + "&reviewer=P2&audience=p2").status_code == 403
+
+
+def test_remote_peer_cannot_use_operator_adapter(tmp_path):
+    client = TestClient(create_app(tmp_path, tmp_path / "state"), client=("192.0.2.1", 1234))
+    assert client.get("/api/v1/health").status_code == 403
+
+
+def test_artifact_mutation_invalidates_cached_generation(registered):
+    root, _, registry = registered
+    artifact = root / "historical.json"
+    write_json(artifact, {"synthetic": True})
+    activate(root, registry.model_copy(update={"artifacts": {"history": file_ref(root, artifact)}}))
+    resolver = ReferenceResolver(root, "synthetic")
+    assert resolver.resolve().status == "candidate"
+    artifact.write_text("{}")
+    assert resolver.resolve().status == "invalid"
+
+
+def test_historical_pair_cannot_reference_replaced_photograph(registered):
+    root, frame, registry = registered
+    queue = root / "reports/v0.4.0/review/queue.json"
+    historical = root / "data/unified/v0.3.0/ham_conservative.parquet"
+    historical.parent.mkdir(parents=True)
+    first, second = frame["image_id"][:2]
+    write_json(queue, [{"left": first, "right": second}])
+    frame.write_parquet(historical)
+
+    def bind():
+        activate(
+            root,
+            registry.model_copy(
+                update={
+                    "artifacts": {
+                        "review_historical": file_ref(root, queue),
+                        "mask_parent_catalogue": file_ref(root, historical),
+                    }
+                }
+            ),
+        )
+
+    bind()
+    app = create_app(root, root / "state")
+    app.state.data.references = ReferenceResolver(root, "synthetic")
+    assert len(app.state.data.pairs("real")) == 1
+    frame.with_columns(
+        pl.when(pl.col("image_id") == first)
+        .then(pl.lit("f" * 64))
+        .otherwise(pl.col("image_hash"))
+        .alias("image_hash")
+    ).write_parquet(historical)
+    bind()
+    with pytest.raises(ValueError, match="photograph changed"):
+        app.state.data.pairs("real")
+    assert json.loads(queue.read_text()) == [{"left": first, "right": second}]
+
+
+def test_review_validation_failure_rolls_back_insert(tmp_path):
+    from dermascan.review_store import ReviewConflict, ReviewStore
+
+    store = ReviewStore(tmp_path / "synthetic.sqlite3", "SYNTHETIC-only")
+
+    def changed():
+        raise ReviewConflict("Synthetic reference changed")
+
+    with pytest.raises(ReviewConflict):
+        store.append(
+            {"left": "shape-0", "right": "shape-1"},
+            "SYNTHETIC-only",
+            "uncertain",
+            "Generated regression",
+            0.1,
+            "2026-12-15T00:00:00+00:00",
+            validate=changed,
+        )
+    assert store.snapshot() == ([], 0)
+
+
+def test_activation_during_review_transaction_rolls_back(registered):
+    from threading import Event
+
+    from dermascan.review_store import ReviewConflict, ReviewStore
+
+    root, _, registry = registered
+    resolver = ReferenceResolver(root, "synthetic")
+    initial = resolver.resolve().token
+    entered, release = Event(), Event()
+    store = ReviewStore(root / "synthetic-race.sqlite3", "SYNTHETIC-only")
+
+    def validate():
+        entered.set()
+        assert release.wait(20)
+        if resolver.resolve(force=True).token != initial:
+            raise ReviewConflict("Synthetic generation changed")
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(
+            store.append,
+            {"left": "shape-0", "right": "shape-1"},
+            "SYNTHETIC-only",
+            "uncertain",
+            "Generated concurrency regression",
+            0.1,
+            "2026-12-15T00:00:00+00:00",
+            validate=validate,
+        )
+        assert entered.wait(20)
+        try:
+            activate(root, registry.model_copy(update={"catalogue_version": "SYNTHETIC-next"}))
+        finally:
+            release.set()
+        with pytest.raises(ReviewConflict):
+            future.result(timeout=30)
+    assert store.snapshot() == ([], 0)
+
+
+def test_concurrent_cached_readers_still_verify_every_partition(registered, monkeypatch):
+    from threading import Lock
+
+    import dermascan.scientific_references as module
+
+    root, _, _ = registered
+    resolver = ReferenceResolver(root, "synthetic")
+    resolver.resolve().require()
+    original, calls, lock = module.sha256, [], Lock()
+
+    def counted(path):
+        with lock:
+            calls.append(path.name)
+        return original(path)
+
+    monkeypatch.setattr(module, "sha256", counted)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        snapshots = list(pool.map(lambda _: resolver.resolve(), range(4)))
+    assert len({s.token for s in snapshots}) == 1
+    for name in ["train.parquet", "validation.parquet", "test.parquet", "external.parquet"]:
+        assert calls.count(name) == 4
+
+
 def test_candidate_changes_invalidate_authorized_rows_and_stale_clients(registered):
     root, frame, registry = registered
     client = TestClient(create_app(root, root / "state"))

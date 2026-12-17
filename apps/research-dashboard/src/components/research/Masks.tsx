@@ -138,7 +138,7 @@ export default function Masks({ mode }: { mode: Mode }) {
         </Empty>
       )}
       <section className="panel">
-        <h3>Morphologie calculée par Python</h3>
+        <h2 className="scientific-heading">Morphologie calculée par Python</h2>
         <pre>{JSON.stringify(q.data?.summary, null, 2)}</pre>
       </section>
     </>

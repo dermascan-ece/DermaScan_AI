@@ -119,147 +119,152 @@ class ReferenceResolver:
         return self._resolve(path).require()
 
     def _resolve(self, path: Path) -> ReferenceSnapshot:
-        # Serialize cache population. Hash contents, including partition contents,
-        # on every lookup: restoring size/mtime cannot revive a stale authorization.
-        with self.lock:
-            if not path.is_file():
-                self.cached = None
-                return ReferenceSnapshot("missing", "unavailable")
-            if path.stat().st_size > 1_000_000:
-                self.cached = None
-                return ReferenceSnapshot("oversized", "invalid")
-            try:
-                raw = path.read_bytes()
-            except OSError:
-                return ReferenceSnapshot("unreadable", "invalid")
-            token = fingerprint(raw.hex())
-            try:
-                registry = ReferenceRegistry.model_validate_json(raw)
-                if registry.namespace != self.namespace:
-                    raise ValueError("Reference namespaces cannot be mixed")
-                selected = registry.approved or registry.candidate
-                if selected is None:
-                    raise ValueError("No current split registered")
-                if Path(selected.manifest.path).name != "split_manifest.json":
-                    raise ValueError("Split pointer must identify its manifest")
-                catalogue_path = registry.catalogue.checked(self.root)
-                split = selected.manifest.checked(self.root).parent
-                manifest = json.loads((split / "split_manifest.json").read_text(encoding="utf-8"))
-                for name, digest in manifest["files"].items():
-                    if sha256(safe_path(split, name)) != digest:
-                        raise ValueError("Partition changed")
-                package = None
-                if registry.approved:
-                    if (
-                        not all([selected.seal, selected.protocol, selected.package])
-                        or len(selected.approvals) != 3
-                    ):
-                        raise ValueError(
-                            "Approved reference requires seal, protocol, three approvals and P3 package"
-                        )
-                    assert selected.seal and selected.protocol and selected.package
-                    if selected.seal.checked(self.root) != split / "freeze_seal.json":
-                        raise ValueError("Seal must belong to this split")
-                    protocol = selected.protocol.checked(self.root)
-                    approvals = [ref.checked(self.root) for ref in selected.approvals]
-                    receipt_path = split / "freeze_receipt.json"
-                    if sha256(receipt_path) != manifest["freeze_receipt_sha256"]:
-                        raise ValueError("Receipt changed")
-                    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-                    if (
-                        receipt["protocol_sha256"] != sha256(protocol)
-                        or receipt["protocol"] != json.loads(protocol.read_text(encoding="utf-8"))
-                        or receipt["reviews"] != _validate_reviews(protocol, approvals)
-                    ):
-                        raise ValueError("Approvals do not bind this frozen release")
-                    package = selected.package.checked(self.root).parent
-                    if Path(selected.package.path).name != "package_manifest.json":
-                        raise ValueError("Package pointer must identify its manifest")
-                    handoff = json.loads(
-                        (package / "package_manifest.json").read_text(encoding="utf-8")
-                    )
-                    for name, digest in handoff["files"].items():
-                        if sha256(safe_path(package, name)) != digest:
-                            raise ValueError("Package changed")
-                elif manifest.get("frozen"):
-                    raise ValueError("A frozen split requires the approved reference chain")
-                if self.cached and self.cached.token == token:
-                    return self.cached
-                manifest = verify_split(split, require_frozen=registry.approved is not None)
-                if registry.approved:
-                    verify_freeze_seal(split, manifest)
-                if package:
-                    verify_package_source(package, split)
-                frame = pl.read_parquet(catalogue_path)
-                train = pl.read_parquet(split / "train.parquet")
-                if "image_type" not in frame.columns:
-                    raise ValueError("Catalogue image types are required for namespace isolation")
-                synthetic_rows = frame.filter(pl.col("image_type") == "synthetic").height
-                if (self.namespace == "real" and synthetic_rows) or (
-                    self.namespace == "synthetic" and synthetic_rows != len(frame)
-                ):
-                    raise ValueError("Generated and medical reference spaces cannot be mixed")
-                # Catalogue labels/hashes cannot be substituted behind valid split IDs.
-                all_parts = pl.concat(
-                    [pl.read_parquet(split / name) for name in manifest["files"]], how="vertical"
-                )
-                cols = [
-                    "image_id",
-                    "image_hash",
-                    "original_label",
-                    "image_type",
-                    "dataset",
-                    "role",
-                    "license",
-                    "usage_status",
-                    "patient_id",
-                    "lesion_id",
-                    "skin_tone",
-                    "skin_tone_source",
-                ]
-                if frame["image_id"].n_unique() != len(frame):
-                    raise ValueError("Catalogue identifiers are ambiguous")
-                joined = all_parts.select(cols).join(
-                    frame.select(cols), on="image_id", suffix="_catalogue", how="left"
-                )
+        # Each reader verifies SHA independently; slow hashing never holds the
+        # shared cache lock. Restoring size/mtime cannot revive authorization.
+        if not path.is_file():
+            self.cached = None
+            return ReferenceSnapshot("missing", "unavailable")
+        if path.stat().st_size > 1_000_000:
+            self.cached = None
+            return ReferenceSnapshot("oversized", "invalid")
+        try:
+            raw = path.read_bytes()
+        except OSError:
+            return ReferenceSnapshot("unreadable", "invalid")
+        token = fingerprint(raw.hex())
+        try:
+            registry = ReferenceRegistry.model_validate_json(raw)
+            if registry.namespace != self.namespace:
+                raise ValueError("Reference namespaces cannot be mixed")
+            # Historical evidence stays at its original path; its declared
+            # content is checked on every generation, including cache hits.
+            for artifact in registry.artifacts.values():
+                artifact.checked(self.root)
+            selected = registry.approved or registry.candidate
+            if selected is None:
+                raise ValueError("No current split registered")
+            if Path(selected.manifest.path).name != "split_manifest.json":
+                raise ValueError("Split pointer must identify its manifest")
+            catalogue_path = registry.catalogue.checked(self.root)
+            split = selected.manifest.checked(self.root).parent
+            manifest = json.loads((split / "split_manifest.json").read_text(encoding="utf-8"))
+            for name, digest in manifest["files"].items():
+                if sha256(safe_path(split, name)) != digest:
+                    raise ValueError("Partition changed")
+            package = None
+            if registry.approved:
                 if (
-                    len(joined) != len(all_parts)
-                    or joined.filter(
-                        pl.col("image_hash_catalogue").is_null()
-                        | (pl.col("image_hash") != pl.col("image_hash_catalogue"))
-                        | ~pl.col("original_label").eq_missing(pl.col("original_label_catalogue"))
-                        | pl.any_horizontal(
-                            ~pl.col(name).eq_missing(pl.col(name + "_catalogue"))
-                            for name in cols
-                            if name not in {"image_id", "image_hash", "original_label"}
-                        )
-                    ).height
+                    not all([selected.seal, selected.protocol, selected.package])
+                    or len(selected.approvals) != 3
                 ):
-                    raise ValueError("Catalogue and split differ")
-                if path.read_bytes() != raw:
-                    raise ValueError("Registry changed during resolution; retry")
-                self.cached = ReferenceSnapshot(
-                    token,
-                    "approved" if registry.approved else "candidate",
-                    registry,
-                    frame,
-                    train,
-                    manifest,
-                    split,
-                    package,
+                    raise ValueError(
+                        "Approved reference requires seal, protocol, three approvals and P3 package"
+                    )
+                assert selected.seal and selected.protocol and selected.package
+                if selected.seal.checked(self.root) != split / "freeze_seal.json":
+                    raise ValueError("Seal must belong to this split")
+                protocol = selected.protocol.checked(self.root)
+                approvals = [ref.checked(self.root) for ref in selected.approvals]
+                receipt_path = split / "freeze_receipt.json"
+                if sha256(receipt_path) != manifest["freeze_receipt_sha256"]:
+                    raise ValueError("Receipt changed")
+                receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+                if (
+                    receipt["protocol_sha256"] != sha256(protocol)
+                    or receipt["protocol"] != json.loads(protocol.read_text(encoding="utf-8"))
+                    or receipt["reviews"] != _validate_reviews(protocol, approvals)
+                ):
+                    raise ValueError("Approvals do not bind this frozen release")
+                package = selected.package.checked(self.root).parent
+                if Path(selected.package.path).name != "package_manifest.json":
+                    raise ValueError("Package pointer must identify its manifest")
+                handoff = json.loads(
+                    (package / "package_manifest.json").read_text(encoding="utf-8")
                 )
+                for name, digest in handoff["files"].items():
+                    if sha256(safe_path(package, name)) != digest:
+                        raise ValueError("Package changed")
+            elif manifest.get("frozen"):
+                raise ValueError("A frozen split requires the approved reference chain")
+            if self.cached and self.cached.token == token:
                 return self.cached
-            except (
-                OSError,
-                ValueError,
-                KeyError,
-                TypeError,
-                AttributeError,
-                IndexError,
-                pl.exceptions.PolarsError,
+            manifest = verify_split(split, require_frozen=registry.approved is not None)
+            if registry.approved:
+                verify_freeze_seal(split, manifest)
+            if package:
+                verify_package_source(package, split)
+            frame = pl.read_parquet(catalogue_path)
+            train = pl.read_parquet(split / "train.parquet")
+            if "image_type" not in frame.columns:
+                raise ValueError("Catalogue image types are required for namespace isolation")
+            synthetic_rows = frame.filter(pl.col("image_type") == "synthetic").height
+            if (self.namespace == "real" and synthetic_rows) or (
+                self.namespace == "synthetic" and synthetic_rows != len(frame)
             ):
-                self.cached = None
-                return ReferenceSnapshot(token, "invalid")
+                raise ValueError("Generated and medical reference spaces cannot be mixed")
+            # Catalogue labels/hashes cannot be substituted behind valid split IDs.
+            all_parts = pl.concat(
+                [pl.read_parquet(split / name) for name in manifest["files"]], how="vertical"
+            )
+            cols = [
+                "image_id",
+                "image_hash",
+                "original_label",
+                "image_type",
+                "dataset",
+                "role",
+                "license",
+                "usage_status",
+                "patient_id",
+                "lesion_id",
+                "skin_tone",
+                "skin_tone_source",
+            ]
+            if frame["image_id"].n_unique() != len(frame):
+                raise ValueError("Catalogue identifiers are ambiguous")
+            joined = all_parts.select(cols).join(
+                frame.select(cols), on="image_id", suffix="_catalogue", how="left"
+            )
+            if (
+                len(joined) != len(all_parts)
+                or joined.filter(
+                    pl.col("image_hash_catalogue").is_null()
+                    | (pl.col("image_hash") != pl.col("image_hash_catalogue"))
+                    | ~pl.col("original_label").eq_missing(pl.col("original_label_catalogue"))
+                    | pl.any_horizontal(
+                        ~pl.col(name).eq_missing(pl.col(name + "_catalogue"))
+                        for name in cols
+                        if name not in {"image_id", "image_hash", "original_label"}
+                    )
+                ).height
+            ):
+                raise ValueError("Catalogue and split differ")
+            if path.read_bytes() != raw:
+                raise ValueError("Registry changed during resolution; retry")
+            snapshot = ReferenceSnapshot(
+                token,
+                "approved" if registry.approved else "candidate",
+                registry,
+                frame,
+                train,
+                manifest,
+                split,
+                package,
+            )
+            with self.lock:
+                self.cached = snapshot
+            return snapshot
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+            IndexError,
+            pl.exceptions.PolarsError,
+        ):
+            self.cached = None
+            return ReferenceSnapshot(token, "invalid")
 
 
 def file_ref(root: Path, path: Path) -> FileRef:
