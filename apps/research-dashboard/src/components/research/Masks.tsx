@@ -2,7 +2,7 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { api, type Mode } from "@/lib/api";
-import { useData, ErrorState, Empty } from "./shared";
+import { useData, ErrorState, Empty, SpaceIntro } from "./shared";
 import { useReference, referenceUrl } from "./ReferenceGate";
 
 export default function Masks({ mode }: { mode: Mode }) {
@@ -24,6 +24,7 @@ export default function Masks({ mode }: { mode: Mode }) {
     [bbox, setBbox] = useState(true);
   return (
     <>
+      <SpaceIntro eyebrow="04 / MASK LABORATORY" title="Voir la surface, pas inventer la profondeur" description="Les contours, boîtes et opacités rendent les annotations lisibles tout en conservant leur provenance et leurs limites." meta={mode === "synthetic" ? "Masque synthétique" : "Données réservées"} />
       <div className="notice">
         Masques de surface uniquement. Aucune mesure de profondeur ni
         performance de segmentation inventée.

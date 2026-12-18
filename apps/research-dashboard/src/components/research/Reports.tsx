@@ -2,13 +2,15 @@
 
 import dynamic from "next/dynamic";
 import { api } from "@/lib/api";
-import { useData, ErrorState } from "./shared";
+import { useData, ErrorState, SpaceIntro } from "./shared";
 import { Download, FileText } from "lucide-react";
 export default function Reports() {
   const q = useData<{
     items: { id: string; title: string; available: boolean }[];
   }>("reports");
   return (
+    <>
+    <SpaceIntro eyebrow="07 / EVIDENCE LIBRARY" title="Un livrable reste relié à sa source" description="Cette liste blanche expose uniquement les documents autorisés par l'API locale, sans accès arbitraire au système de fichiers." meta="Téléchargements locaux contrôlés" />
     <section className="panel">
       <h2>Documents de référence</h2>
       <p className="muted">
@@ -39,5 +41,6 @@ export default function Reports() {
         ))
       )}
     </section>
+    </>
   );
 }

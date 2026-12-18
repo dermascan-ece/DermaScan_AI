@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   ChevronRight,
 } from "lucide-react";
+import { safeRatio } from "@/lib/visual-state";
 const Scene = dynamic(() => import("@/components/Scene"), {
   ssr: false,
   loading: () => <p role="status">Chargement du moteur 3D…</p>,
@@ -163,7 +164,7 @@ export default function Home({
           <div className="progress-track">
             <div
               style={{
-                width: `${s.review.pairs ? (100 * s.review.agreed) / s.review.pairs : 0}%`,
+                width: `${100 * safeRatio(s.review.agreed, s.review.pairs)}%`,
               }}
             />
           </div>

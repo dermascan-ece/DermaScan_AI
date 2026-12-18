@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { api, type Step, type Mode } from "@/lib/api";
 import { PIPELINE_LABELS } from "@/lib/scientific-display";
-import { useData, ErrorState } from "./shared";
+import { useData, ErrorState, SpaceIntro } from "./shared";
 import { Check, Activity } from "lucide-react";
 const Pipeline = dynamic(() => import("@/components/Pipeline"), {
   ssr: false,
@@ -17,6 +17,7 @@ export default function PipelineView({ mode = "real" }: { mode?: Mode }) {
   const q = useData<{ steps: Step[] }>("pipeline?mode=" + mode);
   return (
     <>
+      <SpaceIntro eyebrow="06 / PIPELINE EXPLORER" title="Une progression n'est valide que par sa preuve" description="Sélectionne une étape pour inspecter son état réel, son empreinte et la condition qui bloque éventuellement la suite." meta={mode === "synthetic" ? "Pipeline de démonstration" : "Pipeline référencé"} />
       {q.isError ? (
         <ErrorState error={q.error} retry={() => q.refetch()} />
       ) : (

@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { api, type Mode, type Overview, type Row } from "@/lib/api";
-import { useData, nf, ErrorState } from "./shared";
+import { useData, nf, ErrorState, SpaceIntro } from "./shared";
 import { useReference, referenceUrl } from "./ReferenceGate";
 
 const Chart = dynamic(() => import("@/components/Chart"), { ssr: false });
@@ -32,6 +32,7 @@ export default function DatasetView({
   const datasets = Object.entries(s.datasets);
   return (
     <>
+      <SpaceIntro eyebrow="01 / SOURCE INTELLIGENCE" title="Une lecture par provenance" description="Chaque carte relie un effectif à sa licence, son statut d'usage et ses métadonnées manquantes." meta="Catalogue autorisé · train uniquement" />
       <div className="dataset-summary">
         {datasets.map(([n, d]) => (
           <section className="panel" key={n}>

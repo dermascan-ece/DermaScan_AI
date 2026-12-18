@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { api, type Mode, type Reviews } from "@/lib/api";
-import { useData, ErrorState, Empty } from "./shared";
+import { useData, ErrorState, Empty, SpaceIntro } from "./shared";
 import { Download } from "lucide-react";
 import { useReference, referenceUrl } from "./ReferenceGate";
 export default function Review({ mode }: { mode: Mode }) {
@@ -101,6 +101,7 @@ export default function Review({ mode }: { mode: Mode }) {
   }
   return (
     <>
+      <SpaceIntro eyebrow="03 / HUMAN REVIEW" title="Décider sans perdre la trace" description="Une file de revue paginée, des désaccords visibles et une révision optimiste pour éviter les écritures concurrentes silencieuses." meta="Identité déclarative · aucune approbation automatique" />
       <div className="notice">
         {mode === "synthetic"
           ? "DÉMO ISOLÉE : formes géométriques. Les avis saisis ici ne sont jamais des revues médicales."

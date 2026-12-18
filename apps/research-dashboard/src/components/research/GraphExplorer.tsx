@@ -10,7 +10,7 @@ import {
   toggleSelection,
   GRAPH_COLORS,
 } from "@/lib/graph";
-import { useData, nf, ErrorState } from "./shared";
+import { useData, nf, ErrorState, SpaceIntro } from "./shared";
 import Graph2D from "../Graph2D";
 
 const Scene = dynamic(() => import("@/components/Scene"), {
@@ -170,6 +170,7 @@ export default function GraphExplorer({ mode }: { mode: Mode }) {
     : graph.edges;
   return (
     <>
+      <SpaceIntro eyebrow="02 / RELATIONAL EXPLORER" title="Des hypothèses, pas des identités" description="Explore les liens pseudonymisés, compare les composantes et garde la distance clinique explicitement hors périmètre." meta={mode === "synthetic" ? "Fixture géométrique isolée" : "Lecture référencée"} />
       <div className="filters">
         <label>
           Représentation

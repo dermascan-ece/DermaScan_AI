@@ -2,7 +2,7 @@
 
 import Chart from "@/components/VisibleChart";
 import { api, type Mode, type ScientificResult } from "@/lib/api";
-import { useData, ErrorState, Empty } from "./shared";
+import { useData, ErrorState, Empty, SpaceIntro } from "./shared";
 import { FlaskConical } from "lucide-react";
 import { useState } from "react";
 import { scientificDisplay, PIPELINE_LABELS } from "@/lib/scientific-display";
@@ -77,6 +77,7 @@ export default function Evaluation({ mode }: { mode: Mode }) {
   const pr = result.curves?.precision_recall;
   return (
     <>
+      <SpaceIntro eyebrow="05 / EVALUATION STUDIO" title="Les preuves précèdent les performances" description="Métriques, calibration, incertitude et sous-groupes restent liés à un modèle et à un protocole vérifiés." meta={mode === "synthetic" ? "Résultats de démonstration" : "Résultats officiels conditionnels"} />
       <div className="notice demo">
         {mode === "synthetic"
           ? "Résultats du modèle entraîné sur données synthétiques par le moteur Python. Aucun score clinique."

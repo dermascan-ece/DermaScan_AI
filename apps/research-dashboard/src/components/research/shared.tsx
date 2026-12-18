@@ -51,3 +51,26 @@ export function Empty({
     </div>
   );
 }
+
+export function SpaceIntro({
+  eyebrow,
+  title,
+  description,
+  meta,
+}: {
+  eyebrow: string;
+  title: string;
+  description: string;
+  meta?: string;
+}) {
+  return (
+    <section className="space-intro" aria-label={title}>
+      <div>
+        <span className="eyebrow">{eyebrow}</span>
+        <h2 className="scientific-heading">{title}</h2>
+        <p>{description}</p>
+      </div>
+      {meta && <span className="space-intro-meta">{meta}</span>}
+    </section>
+  );
+}
