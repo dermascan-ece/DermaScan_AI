@@ -5,6 +5,7 @@
 - Branche : `feat/benji-dermascan-nextgen-v3`
 - Base visuelle : `bbd136983f493cc5cd2143921e7924512c5bb363`
 - Commit V3 : `d7cc4e2` (`feat(p2): ajoute le laboratoire cutané NextGen V3`)
+- Dernier commit de stabilisation : `3886bbb` (`fix(p2): stabilise les lanceurs et les temporaires Windows`).
 - Sauvegarde antérieure : bundle Git local avant modification.
 
 ## Réalisé et vérifié
