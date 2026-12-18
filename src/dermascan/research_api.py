@@ -11,7 +11,7 @@ import threading
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 import numpy as np
 import polars as pl
@@ -35,6 +35,7 @@ from dermascan.static_csp import static_policy
 
 Mode = Literal["real", "synthetic"]
 Population = Literal["historical", "structural", "cross"]
+ResearchAudience = Literal["p2", "p3"]
 BOUND_ARTIFACTS = {
     "reports/v0.4.0/review/queue.json": "review_historical",
     "reports/v0.5.0/graph/review/queue.json": "review_structural",
@@ -256,29 +257,30 @@ class ResearchData:
         frame, training = snapshot.catalogue, snapshot.train
         assert frame is not None and training is not None
         stamp = snapshot.token
-        cached = self.cache.get("authorized_rows")
-        if cached is not None and cached[0] == stamp:
-            return cached[1]
-        selected = frame.filter(
-            pl.col("image_id").is_in(training["image_id"].implode())
-            & (pl.col("usage_status") == "reviewed")
-            & (pl.col("license").str.strip_chars().str.len_chars() > 0)
-        )
-        rows = [
-            {
-                "id": self.pseudo(r["image_id"]),
-                "dataset": r["dataset"],
-                "category": r["original_label"],
-                "width": r["image_width"],
-                "height": r["image_height"],
-                "brightness": r["brightness"],
-                "quality": r["quality_flags"] or "no technical flag",
-                "license": r["license"],
-            }
-            for r in selected.to_dicts()
-        ]
-        self.cache["authorized_rows"] = (stamp, rows)
-        return rows
+        with self.lock:
+            cached = self.cache.get("authorized_rows")
+            if cached is not None and cached[0] == stamp:
+                return cached[1]
+            selected = frame.filter(
+                pl.col("image_id").is_in(training["image_id"].implode())
+                & (pl.col("usage_status") == "reviewed")
+                & (pl.col("license").str.strip_chars().str.len_chars() > 0)
+            )
+            rows = [
+                {
+                    "id": self.pseudo(r["image_id"]),
+                    "dataset": r["dataset"],
+                    "category": r["original_label"],
+                    "width": r["image_width"],
+                    "height": r["image_height"],
+                    "brightness": r["brightness"],
+                    "quality": r["quality_flags"] or "no technical flag",
+                    "license": r["license"],
+                }
+                for r in selected.to_dicts()
+            ]
+            self.cache["authorized_rows"] = (stamp, rows)
+            return rows
 
     def graph(self, mode: Mode) -> dict:
         import networkx as nx
@@ -549,6 +551,10 @@ def create_app(
     state = state or Path(
         os.environ.get("DERMASCAN_RESEARCH_STATE", str(base / ".runtime/research"))
     )
+    configured_audience = os.environ.get("DERMASCAN_RESEARCH_AUDIENCE", "p2").strip().lower()
+    if configured_audience not in {"p2", "p3"}:
+        raise ValueError("DERMASCAN_RESEARCH_AUDIENCE must be exactly p2 or p3")
+    audience = cast(ResearchAudience, configured_audience)
     data = ResearchData(root, state)
     if static is None:
         static = base / "apps/research-dashboard/out"
@@ -565,6 +571,7 @@ def create_app(
     )
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
     app.state.data = data
+    app.state.research_audience = audience
 
     @app.middleware("http")
     async def boundaries(request: Request, call_next):
@@ -577,9 +584,18 @@ def create_app(
         # this private operator adapter to a remote peer, even if misbound.
         if request.client and request.client.host not in {"127.0.0.1", "::1", "testclient"}:
             return JSONResponse({"error": {"code": "local_only"}}, status_code=403)
-        if os.environ.get("DERMASCAN_RESEARCH_AUDIENCE", "p2") == "p3" and (
+        if audience == "p3" and (
             request.url.path.startswith(("/api/v1/reviews", "/api/v1/graph", "/api/v1/masks"))
             or request.query_params.get("purpose") == "review"
+            or (
+                request.url.path.startswith("/api/v1/images/")
+                and (
+                    request.query_params.get("mask", "false").lower()
+                    in {"true", "1", "on", "yes", "y", "t"}
+                    or request.query_params.get("contour", "false").lower()
+                    in {"true", "1", "on", "yes", "y", "t"}
+                )
+            )
         ):
             return JSONResponse({"error": {"code": "p2_operator_only"}}, status_code=403)
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
@@ -642,7 +658,8 @@ def create_app(
                 )
                 else "real"
             )
-            if sensitive and request.query_params.get("mode", default_mode) == "real":
+            real_only = request.url.path.startswith("/api/v1/reports")
+            if sensitive and (real_only or request.query_params.get("mode", default_mode) == "real"):
                 initial = await run_in_threadpool(data.references.resolve)
                 if request.url.path == "/api/v1/evaluation":
                     token = initial.token if initial.status in {"candidate", "approved"} else None
@@ -1118,6 +1135,8 @@ def create_app(
         purpose: Literal["training", "review"] = "training",
         population: Population = "historical",
     ):
+        if audience == "p3" and (mask or contour or purpose == "review"):
+            raise HTTPException(403, "P2 review images and derived masks are unavailable to P3")
         value = data.image(
             identifier, mode, mask or contour, review=purpose == "review", population=population
         )
@@ -1130,6 +1149,8 @@ def create_app(
 
     @app.get("/api/v1/masks")
     def masks(mode: Mode = "real"):
+        if audience == "p3":
+            raise HTTPException(403, "Mask and contour routes are restricted to P2")
         if mode == "synthetic":
             image = np.array(data.image("shape-1", mode, True).convert("L"))
             return {

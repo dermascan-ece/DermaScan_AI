@@ -894,6 +894,21 @@ footer label {
   overflow: hidden;
   border-radius: 8px;
 }
+.graph-plot {
+  position: relative;
+}
+.graph-layout-status {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  margin: 8px;
+  pointer-events: none;
+  color: var(--muted);
+}
+.graph-layout-ready {
+  visibility: hidden;
+}
 .canvas {
   height: 480px;
   width: 100%;

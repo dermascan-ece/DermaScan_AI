@@ -145,40 +145,50 @@ export default function Graph2D({
           {graph.nodes.length} nœuds / {graph.edges.length} liens dessinés
         </span>
       </div>
-      {!layout?.positions && <p role="status">Calcul de la disposition…</p>}
-      <canvas
-        ref={canvas}
-        data-layout-ready={!!layout?.positions}
-        className="graph-2d"
-        style={{ width: "100%", height: 480 }}
-        tabIndex={0}
-        role="img"
-        aria-label="Vue 2D illustrative des relations"
-        aria-description="Flèches pour parcourir, Entrée pour sélectionner, Maj pour une sélection multiple."
-        onClick={(e) => {
-          const box = e.currentTarget.getBoundingClientRect();
-          const id = pick(e.clientX - box.left, e.clientY - box.top);
-          if (id) onSelect(id, e.shiftKey);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-            e.preventDefault();
-            const next = Math.max(
-              0,
-              Math.min(
-                graph.nodes.length - 1,
-                cursor + (e.key === "ArrowRight" ? 1 : -1),
-              ),
-            );
-            setCursor(next);
-            if (graph.nodes[next]) onSelect(graph.nodes[next].id, e.shiftKey);
+      <div className="graph-plot">
+        <p
+          className={
+            "graph-layout-status" + (layout?.positions ? " graph-layout-ready" : "")
           }
-          if ((e.key === "Enter" || e.key === " ") && graph.nodes[cursor]) {
-            e.preventDefault();
-            onSelect(graph.nodes[cursor].id, e.shiftKey);
-          }
-        }}
-      />
+          role="status"
+          aria-live="polite"
+        >
+          {layout?.positions ? "Disposition prête." : "Calcul de la disposition…"}
+        </p>
+        <canvas
+          ref={canvas}
+          data-layout-ready={!!layout?.positions}
+          className="graph-2d"
+          style={{ width: "100%", height: 480 }}
+          tabIndex={0}
+          role="img"
+          aria-label="Vue 2D illustrative des relations"
+          aria-description="Flèches pour parcourir, Entrée pour sélectionner, Maj pour une sélection multiple."
+          onClick={(e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            const id = pick(e.clientX - box.left, e.clientY - box.top);
+            if (id) onSelect(id, e.shiftKey);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              const next = Math.max(
+                0,
+                Math.min(
+                  graph.nodes.length - 1,
+                  cursor + (e.key === "ArrowRight" ? 1 : -1),
+                ),
+              );
+              setCursor(next);
+              if (graph.nodes[next]) onSelect(graph.nodes[next].id, e.shiftKey);
+            }
+            if ((e.key === "Enter" || e.key === " ") && graph.nodes[cursor]) {
+              e.preventDefault();
+              onSelect(graph.nodes[cursor].id, e.shiftKey);
+            }
+          }}
+        />
+      </div>
     </div>
   );
 }

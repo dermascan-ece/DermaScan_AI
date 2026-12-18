@@ -67,7 +67,8 @@ def test_missing_reference_never_falls_back_to_historical_training(tmp_path):
         "reviews/history?pair_id=x&mode=real",
         "masks",
         "pipeline",
-        "reports",
+        "reports?mode=synthetic",
+        "reports/science?mode=synthetic",
     ],
 )
 def test_stale_reference_rejected_across_scientific_routes(registered, route):
@@ -111,6 +112,7 @@ def test_reference_activation_while_graph_read_discards_response(registered, mon
         "reviews?mode=real",
         "graph?mode=real",
         "masks?mode=real",
+        "masks?mode=synthetic",
         "images/x?mode=real&purpose=review",
     ],
 )
@@ -118,6 +120,25 @@ def test_server_side_p3_audience_cannot_be_promoted_by_parameters(tmp_path, monk
     monkeypatch.setenv("DERMASCAN_RESEARCH_AUDIENCE", "p3")
     client = TestClient(create_app(tmp_path, tmp_path / "state"))
     assert client.get("/api/v1/" + route + "&reviewer=P2&audience=p2").status_code == 403
+
+
+@pytest.mark.parametrize("flag", ["true", "1", "on", "yes", "y", "t"])
+@pytest.mark.parametrize("name", ["mask", "contour"])
+def test_p3_rejects_all_true_image_derivative_spellings(tmp_path, monkeypatch, name, flag):
+    monkeypatch.setenv("DERMASCAN_RESEARCH_AUDIENCE", "p3")
+    client = TestClient(create_app(tmp_path, tmp_path / "state"))
+    response = client.get(f"/api/v1/images/shape-1?mode=synthetic&{name}={flag}")
+    assert response.status_code == 403
+
+
+def test_invalid_audience_is_rejected_and_role_is_frozen(tmp_path, monkeypatch):
+    monkeypatch.setenv("DERMASCAN_RESEARCH_AUDIENCE", "operator")
+    with pytest.raises(ValueError, match="exactly p2 or p3"):
+        create_app(tmp_path, tmp_path / "invalid-state")
+    monkeypatch.setenv("DERMASCAN_RESEARCH_AUDIENCE", "p2")
+    app = create_app(tmp_path, tmp_path / "state")
+    monkeypatch.setenv("DERMASCAN_RESEARCH_AUDIENCE", "p3")
+    assert TestClient(app).get("/api/v1/masks?mode=synthetic").status_code == 200
 
 
 def test_remote_peer_cannot_use_operator_adapter(tmp_path):
