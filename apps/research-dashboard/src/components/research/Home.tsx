@@ -16,6 +16,10 @@ const Scene = dynamic(() => import("@/components/Scene"), {
   ssr: false,
   loading: () => <p role="status">Chargement du moteur 3D…</p>,
 });
+const SkinScene = dynamic(() => import("@/components/SkinScene"), {
+  ssr: false,
+  loading: () => <p role="status">Chargement de la coupe pédagogique…</p>,
+});
 export default function Home({
   summary: s,
   go,
@@ -26,6 +30,7 @@ export default function Home({
   // The atlas is the primary reading of the command center. It remains
   // optional at runtime through the 2D/fallback path exposed by Scene.
   const [sources3d, setSources3d] = useState(true);
+  const [skinLayer, setSkinLayer] = useState("dermis");
   const sourceGraph: Graph = {
     nodes: Object.keys(s.datasets).map((id) => ({ id, dataset: id })),
     edges: Object.keys(s.datasets)
@@ -59,6 +64,46 @@ export default function Home({
           </p>
         </section>
       )}
+      <section className="panel skin-lab">
+        <div className="panel-top">
+          <div>
+            <p className="eyebrow">VISUALISATION PÉDAGOGIQUE · WEBGL</p>
+            <h2 className="scientific-heading">Coupe de peau interactive</h2>
+          </div>
+          <span className="muted">Illustration générique — aucune profondeur anatomique mesurée</span>
+        </div>
+        <div className="skin-lab-grid">
+          <SkinScene active={skinLayer} />
+          <div className="skin-lab-copy">
+            <p>
+              Une scène 3D légère pour expliquer les niveaux de la peau avant
+              d'examiner les données. Elle ne représente pas un patient et ne
+              produit aucun résultat clinique.
+            </p>
+            <div className="layer-switch" role="group" aria-label="Couche pédagogique sélectionnée">
+              {[
+                ["epidermis", "Épiderme"],
+                ["dermis", "Derme"],
+                ["hypoderme", "Hypoderme"],
+              ].map(([id, label]) => (
+                <button
+                  key={id}
+                  className={skinLayer === id ? "active" : ""}
+                  aria-pressed={skinLayer === id}
+                  onClick={() => setSkinLayer(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <dl className="skin-facts">
+              <div><dt>Interaction</dt><dd>rotation · zoom · sélection</dd></div>
+              <div><dt>Statut</dt><dd>pédagogique et hors diagnostic</dd></div>
+              <div><dt>Fallback</dt><dd>vue texte si GPU indisponible</dd></div>
+            </dl>
+          </div>
+        </div>
+      </section>
       <section className="stats-strip" aria-label="Effectifs observés">
         {[
           ["Sources", s.dataset_count],

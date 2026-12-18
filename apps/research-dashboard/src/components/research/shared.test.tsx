@@ -37,6 +37,14 @@ it("does not announce a verified scan when the proof is unavailable", () => {
     screen.getByText("Preuve d’intégrité indisponible"),
   ).toBeInTheDocument();
   expect(screen.queryByText("Intégrité historique vérifiée")).toBeNull();
+  expect(
+    screen.getByRole("group", { name: "Couche pédagogique sélectionnée" }),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Épiderme" }));
+  expect(screen.getByRole("button", { name: "Épiderme" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });
 it("keeps recovery actionable and escapes untrusted error messages", () => {
   const retry = vi.fn();
