@@ -1,12 +1,13 @@
 """Local-only Streamlit review, persisted by protocol and independently declared reviewer."""
 
 import json
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 import polars as pl
 from PIL import Image, ImageOps
 
+from dermascan.compat import UTC
 from dermascan.io import fingerprint, safe_path, sha256
 from dermascan.review_store import DECISIONS, ReviewStore
 

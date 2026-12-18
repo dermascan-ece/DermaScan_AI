@@ -46,7 +46,7 @@ packages = ["src/dermascan"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/p2"]
-addopts = "-ra --basetemp=.pytest_cache/tmp"
+addopts = "-ra"
 markers = ["real_data: opt-in checks on locally acquired licensed datasets"]
 
 [tool.ruff]

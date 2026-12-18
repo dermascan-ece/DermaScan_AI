@@ -9,7 +9,7 @@ import os
 import secrets
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
 
@@ -25,6 +25,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from dermascan.compat import UTC
 from dermascan.dashboard_inputs import metrics_view
 from dermascan.evaluation import aggregate_export
 from dermascan.io import fingerprint, safe_path, sha256

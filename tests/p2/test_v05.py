@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 import networkx as nx
@@ -10,6 +10,7 @@ from sklearn.metrics import balanced_accuracy_score, f1_score, log_loss
 from typer.testing import CliRunner
 
 from dermascan.cli import app
+from dermascan.compat import UTC
 from dermascan.data_package import build_package, verify_package
 from dermascan.evaluation import _identity_keys
 from dermascan.freeze_protocol import CRITERIA, freeze_candidate

@@ -5,9 +5,10 @@ import os
 import time
 import uuid
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
+from dermascan.compat import UTC
 from dermascan.io import safe_path, write_json
 from dermascan.scientific_references import ReferenceSnapshot, file_ref
 

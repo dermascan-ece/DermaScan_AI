@@ -1,5 +1,7 @@
 import json
-from datetime import UTC, datetime
+import os
+import uuid
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -7,11 +9,23 @@ import polars as pl
 import pytest
 from PIL import Image
 
+from dermascan.compat import UTC
 from dermascan.evaluation import EvaluationConfig
 from dermascan.freeze_protocol import CRITERIA, prepare_freeze
 from dermascan.io import sha256, write_json
 from dermascan.split import freeze_split
 from dermascan.statistical_inputs import scientific_parameters
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Use a short, per-process temp root on Windows and avoid shared basetemp races."""
+    root = Path.cwd() / ".pytest_runs"
+    root.mkdir(exist_ok=True)
+    unique = root / f"run-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    unique.mkdir(parents=True, exist_ok=True)
+    factory = getattr(session.config, "_tmp_path_factory", None)
+    if factory is not None:
+        factory._basetemp = unique  # type: ignore[attr-defined]
 
 
 @pytest.fixture

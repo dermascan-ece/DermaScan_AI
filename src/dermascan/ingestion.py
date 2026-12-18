@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 import time
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -13,6 +13,7 @@ import httpx
 import polars as pl
 import yaml
 
+from dermascan.compat import UTC
 from dermascan.io import sha256, write_json
 from dermascan.schema import validate_metadata
 

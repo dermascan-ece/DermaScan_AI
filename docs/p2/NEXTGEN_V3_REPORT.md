@@ -19,6 +19,9 @@
 - `npm run test -- --run` : 10 fichiers, 189 tests réussis.
 - `npm run build` : compilation réussie et 10 routes statiques générées.
 - `git diff --check` : réussi.
+- Compatibilité Python 3.10 corrigée sans modifier les horodatages UTC : 317 tests Python réussis dans `.venv`.
+- Ruff : réussi ; MyPy : réussi sur 50 modules.
+- Les lanceurs `.cmd` passent la régression Windows ciblée (4/4) et les répertoires pytest sont courts et isolés par processus.
 
 ## Non réalisé ou non vérifié dans ce cycle
 

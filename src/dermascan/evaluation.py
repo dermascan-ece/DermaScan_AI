@@ -4,7 +4,7 @@ import json
 import platform
 import shutil
 import subprocess
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -22,6 +22,7 @@ from dermascan.calibration import (
     select_binary_rejection,
     select_rejection,
 )
+from dermascan.compat import UTC
 from dermascan.data import identity_groups
 from dermascan.evaluation_guard import (
     ExternalContext,

@@ -334,8 +334,9 @@ def test_direct_context_rechecks_files_and_artifact_binding(official_files):
 def test_real_external_context_without_invented_patients(
     official_files, references, predictions, config, tmp_path
 ):
-    from datetime import UTC, datetime
+    from datetime import datetime
 
+    from dermascan.compat import UTC
     from dermascan.evaluation_guard import ExternalContext
 
     release, package, paths, _, weights, info = official_files
