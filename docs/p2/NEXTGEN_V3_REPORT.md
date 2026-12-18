@@ -7,6 +7,7 @@
 - Commit V3 : `d7cc4e2` (`feat(p2): ajoute le laboratoire cutané NextGen V3`)
 - Dernier commit de stabilisation : `3886bbb` (`fix(p2): stabilise les lanceurs et les temporaires Windows`).
 - Sauvegarde antérieure : bundle Git local avant modification.
+- `C:\Users\USER\Downloads\raw.zip` retrouvé : 7 250 511 955 octets, SHA-256 `8add9dd8f2156aedf9b9de1d2b8afd2bdf224b20011df392c48bd6cba0c09f5d` ; l'archive n'est pas copiée dans Git ni dans les ZIP V3.
 
 ## Réalisé et vérifié
 

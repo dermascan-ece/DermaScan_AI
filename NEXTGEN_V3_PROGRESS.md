@@ -18,6 +18,7 @@
 - Build Next.js compile et génère les 10 routes statiques ; le processus de la session doit être interrompu manuellement après la sortie finale dans cet environnement.
 - Compatibilité Python 3.10 corrigée via `dermascan.compat.UTC` ; les lanceurs Windows utilisent une ExecutionPolicy explicite et les tests pytest utilisent un répertoire court isolé par processus.
 - Suite Python `.venv` : 317 tests réussis après ces corrections ; Ruff et MyPy réussis.
+- Archive locale `raw.zip` vérifiée par SHA-256 (7 250 511 955 octets) ; elle reste hors Git et hors des archives de code/preuves.
 
 ## Bloqué par l'environnement
 
