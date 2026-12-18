@@ -23,7 +23,9 @@ export default function Home({
   summary: Overview;
   go: (n: number) => void;
 }) {
-  const [sources3d, setSources3d] = useState(false);
+  // The atlas is the primary reading of the command center. It remains
+  // optional at runtime through the 2D/fallback path exposed by Scene.
+  const [sources3d, setSources3d] = useState(true);
   const sourceGraph: Graph = {
     nodes: Object.keys(s.datasets).map((id) => ({ id, dataset: id })),
     edges: Object.keys(s.datasets)
@@ -39,10 +41,17 @@ export default function Home({
         aria-pressed={sources3d}
         onClick={() => setSources3d(!sources3d)}
       >
-        Relations de sources en 3D
+        {sources3d ? "Masquer l’atlas 3D" : "Afficher l’atlas 3D"}
       </button>
       {sources3d && (
-        <section className="panel">
+        <section className="panel atlas-scene">
+          <div className="panel-top">
+            <div>
+              <p className="eyebrow">CATALOGUE UNIFIÉ · VUE SPATIALE</p>
+              <h2 className="scientific-heading">L’écosystème des sources actives</h2>
+            </div>
+            <span className="muted">Illustration — pas une distance scientifique</span>
+          </div>
           <Scene graph={sourceGraph} onSelect={() => {}} />
           <p className="legend">
             Schéma illustratif des sources. Rotation et zoom possibles ; aucun
