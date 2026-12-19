@@ -660,7 +660,9 @@ def create_app(
                 else "real"
             )
             real_only = request.url.path.startswith("/api/v1/reports")
-            if sensitive and (real_only or request.query_params.get("mode", default_mode) == "real"):
+            if sensitive and (
+                real_only or request.query_params.get("mode", default_mode) == "real"
+            ):
                 initial = await run_in_threadpool(data.references.resolve)
                 if request.url.path == "/api/v1/evaluation":
                     token = initial.token if initial.status in {"candidate", "approved"} else None
@@ -678,7 +680,9 @@ def create_app(
                         headers={"Cache-Control": "no-store"},
                     )
             response = await call_next(request)
-            current = await run_in_threadpool(data.references.resolve, force=True) if token else None
+            current = (
+                await run_in_threadpool(data.references.resolve, force=True) if token else None
+            )
             if current and (
                 current.token != token or current.status not in {"candidate", "approved"}
             ):
