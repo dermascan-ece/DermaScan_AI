@@ -1,0 +1,157 @@
+{
+  "$defs": {
+    "FileRef": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "FileRef",
+      "type": "object"
+    },
+    "SplitRef": {
+      "additionalProperties": false,
+      "properties": {
+        "manifest": {
+          "$ref": "#/$defs/FileRef"
+        },
+        "seal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "protocol": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "approvals": {
+          "items": {
+            "$ref": "#/$defs/FileRef"
+          },
+          "title": "Approvals",
+          "type": "array"
+        },
+        "package": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "manifest"
+      ],
+      "title": "SplitRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "research-references-1",
+      "default": "research-references-1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "namespace": {
+      "enum": [
+        "real",
+        "synthetic"
+      ],
+      "title": "Namespace",
+      "type": "string"
+    },
+    "catalogue_version": {
+      "minLength": 1,
+      "title": "Catalogue Version",
+      "type": "string"
+    },
+    "catalogue": {
+      "$ref": "#/$defs/FileRef"
+    },
+    "candidate": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SplitRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "approved": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SplitRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "artifacts": {
+      "additionalProperties": {
+        "$ref": "#/$defs/FileRef"
+      },
+      "title": "Artifacts",
+      "type": "object"
+    },
+    "models": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "$ref": "#/$defs/FileRef"
+        },
+        "type": "object"
+      },
+      "propertyNames": {
+        "enum": [
+          "M0",
+          "M1",
+          "M2",
+          "M3"
+        ]
+      },
+      "title": "Models",
+      "type": "object"
+    }
+  },
+  "required": [
+    "namespace",
+    "catalogue_version",
+    "catalogue"
+  ],
+  "title": "ReferenceRegistry",
+  "type": "object"
+}

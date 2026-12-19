@@ -62,7 +62,7 @@ uvicorn [à compléter : module]:app --reload
 
 Routes prévues : `POST /analyze`, `GET /health`, `GET /model-info`, `GET /metrics`, documentation interactive sur `GET /docs`.
 
-Poids du modèle : à télécharger depuis [Google drive](https://drive.google.com/file/d/15O0tOn765eeypYwy2u4s38abMiTlUpWE/view?usp=drive_link) et à placer dans `data/raw`.
+Le fichier Drive historique est une archive de données, pas un modèle officiel vérifié. Les poids et leur prétraitement seront fournis par P3 avec leur provenance; ne pas les confondre avec `raw.zip`.
 
 ## Organisation de l'équipe
 
@@ -83,8 +83,32 @@ Poids du modèle : à télécharger depuis [Google drive](https://drive.google.c
 
 ## Statut
 
+### P2 : données et évaluation
+
+Le moteur P2, sa CLI, ses tests et son dashboard local sont documentés dans [docs/p2/README.md](docs/p2/README.md). Installation indépendante des dépendances API/entraînement :
+
+```bash
+uv sync --frozen --group dev --extra acquisition --extra analytics --extra dashboard --extra tracking --extra reports
+uv run dermascan demo
+uv run streamlit run dashboard/app.py
+```
+
+Le moteur P2 **0.6.0** corrige le second audit : risques multiclasse/binaire séparés, bootstrap dégénéré signalé, entrées statistiques contrôlées et garde-fous sur les appels Python directs. Trois sources, 13 592 photos, 13 571 SHA uniques; zéro altération lors du scan complet 0.6. Le paquet P3 reste candidat, le test non gelé et les modèles officiels non évalués. Aucun push/PR/merge. Lire [le lancement Windows](GUIDE_LANCEMENT_WINDOWS.md), [le suivi](docs/p2/PROGRESS.md), [le second audit](AUDIT_CORRECTIONS_V2.md), [la revue humaine](GUIDE_REVUE_HUMAINE.md), [P3](docs/p2/INTEGRATION_P3_V06.md) et [la soutenance](GUIDE_SOUTENANCE_P2.md).
+
 Projet en cours (cadrage). Version du cahier des charges : 0.1.
 
 ## Licence
 
 `MIT License`. Les jeux de données conservent leurs propres licences.
+
+Recette approfondie après livraison : **208 tests réussis depuis le Bureau**, corrections des parcours d’interface et des lanceurs Windows. Lire [les détails et limites](RECETTE_COMPLETE_P2.md). Les chiffres 192 et 90,65 % ci-dessus décrivent la première validation 0.6; la nouvelle mesure de couverture est 90.46 %.
+
+Clôture après audit final de 8d6a338 : **234 tests réussis**, couverture 90.50 %, protocole statistique lié aux approbations, sources de paires complètes contrôlées et arrondis cohérents. Aucun changement du découpage médical. Voir [la recette actualisée](RECETTE_COMPLETE_P2.md) et [le retour GitHub / branche personnelle](RETOUR_GITHUB.md). Le push est autorisé; sa réalisation dépend du droit Write du compte connecté.
+
+## Plateforme scientifique P2 NextGen
+
+Interface de recherche distincte de P4/P5, avec API locale, graphe 2D/3D, PCA d’entraînement et revue traçable. Streamlit reste disponible.
+
+Voir [architecture](docs/nextgen/FRONTEND_ARCHITECTURE.md), [guide Windows](docs/nextgen/GUIDE_WINDOWS.md), [tests](docs/nextgen/RAPPORT_TESTS_COMPLETS.md) et [checklist](docs/nextgen/CHECKLIST_VALIDATION.md). Lanceurs dans `launchers/nextgen/`. Aucun gel ni score clinique officiel ajouté.
+
+L’audit avancé reprend la base `258f136` : références scientifiques liées aux empreintes et approbations, découverte et reproduction des résultats enregistrés, pipeline fondé sur les preuves, exploration du graphe et trois populations de revue. Les [contrats d’intégration P3](docs/nextgen/REFERENCES_ET_INTEGRATION_P3.md) décrivent l’activation locale sans contourner le gel. Lire le [rapport actuel](docs/nextgen/AUDIT_EXHAUSTIF.md) pour les tests, mesures et limites. Les compteurs des paragraphes précédents sont historiques ; la consigne de cette phase est **aucun push, PR ou merge**.

@@ -1,0 +1,8 @@
+stages:
+  snapshot_public_audit:
+    cmd: python -c "from pathlib import Path; import shutil; shutil.copyfile('reports/shareable/data_summary.json', 'reports/shareable/data_summary.versioned.json')"
+    deps:
+      - reports/shareable/data_summary.json
+    outs:
+      - reports/shareable/data_summary.versioned.json:
+          persist: true

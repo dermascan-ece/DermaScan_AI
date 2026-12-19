@@ -1,0 +1,16 @@
+schema: '2.0'
+stages:
+  snapshot_public_audit:
+    cmd: python -c "from pathlib import Path; import shutil;
+      shutil.copyfile('reports/shareable/data_summary.json',
+      'reports/shareable/data_summary.versioned.json')"
+    deps:
+    - path: reports/shareable/data_summary.json
+      hash: md5
+      md5: 4e9e69a6b2df7ef3a1018a33f04e03d8
+      size: 3140
+    outs:
+    - path: reports/shareable/data_summary.versioned.json
+      hash: md5
+      md5: 4e9e69a6b2df7ef3a1018a33f04e03d8
+      size: 3140

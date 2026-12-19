@@ -1,0 +1,10 @@
+FROM ghcr.io/astral-sh/uv:0.13.13-python3.12-bookworm-slim
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project --extra dashboard
+COPY src ./src
+COPY configs ./configs
+COPY dashboard ./dashboard
+RUN uv sync --frozen --no-dev --extra dashboard
+EXPOSE 8501
+CMD ["uv", "run", "--frozen", "--no-dev", "streamlit", "run", "dashboard/app.py", "--server.address=0.0.0.0"]

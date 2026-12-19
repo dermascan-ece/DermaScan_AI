@@ -36,3 +36,29 @@ logs/
 
 # Windows
 Thumbs.db
+
+# P2: local records, evaluation identities, caches and tracking
+reports/
+mlruns/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+.dvc/cache/
+.dvc/tmp/
+.runtime/
+work/
+local_paths.json
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+target/
+playwright-report/
+test-results/
+!apps/research-dashboard/src/app/reports/
+!apps/research-dashboard/src/app/reports/page.tsx
+.hypothesis/

@@ -1,0 +1,8 @@
+[project]
+name = "dermascan-isolated-dvc"
+version = "0.3.0"
+requires-python = ">=3.12,<3.15"
+dependencies = ["dvc>=3.60,<4"]
+
+# Separate optional tool environment. Never import DVC in the data engine.
+# No claim that a virtual environment is an OS security sandbox.

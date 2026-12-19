@@ -1,0 +1,8 @@
+.git
+.venv
+data
+reports
+mlruns
+work
+**/__pycache__
+**/.env*
