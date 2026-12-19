@@ -109,6 +109,30 @@ class CataloguePage(BaseModel):
     synthetic: bool
 
 
+def descriptive_histogram(values: list[float | int | None], bins: int = 18) -> dict[str, Any]:
+    """Return bounded descriptive bins without exposing catalogue rows."""
+    clean = sorted(float(value) for value in values if value is not None and np.isfinite(value))
+    missing = len(values) - len(clean)
+    if not clean:
+        return {"n": 0, "missing": missing, "median": None, "edges": [], "counts": []}
+    low, high = clean[0], clean[-1]
+    count = 1 if low == high else bins
+    step = (high - low) / count if count > 1 else 0.0
+    edges = [low + step * i for i in range(count + 1)] if count > 1 else [low, high]
+    counts = [0] * count
+    for value in clean:
+        index = 0 if count == 1 else min(count - 1, int((value - low) / step))
+        counts[index] += 1
+    median = clean[len(clean) // 2]
+    return {
+        "n": len(clean),
+        "missing": missing,
+        "median": median,
+        "edges": edges,
+        "counts": counts,
+    }
+
+
 class ResearchData:
     def __init__(self, root: Path, state: Path):
         self.root, self.state = root.resolve(), state.resolve()
@@ -837,6 +861,29 @@ def create_app(
             "synthetic": mode == "synthetic",
         }
 
+    @app.get("/api/v1/catalogue/statistics")
+    def catalogue_statistics(
+        mode: Mode = "real",
+        dataset: Annotated[str, Query(max_length=50)] = "",
+    ):
+        rows = [r for r in data.rows(mode) if not dataset or r["dataset"] == dataset]
+        return {
+            "synthetic": mode == "synthetic",
+            "scope": "training",
+            "rows": len(rows),
+            "measures": {
+                "brightness": descriptive_histogram([r["brightness"] for r in rows]),
+                "megapixels": descriptive_histogram(
+                    [
+                        (r["width"] * r["height"] / 1_000_000)
+                        if r["width"] is not None and r["height"] is not None
+                        else None
+                        for r in rows
+                    ]
+                ),
+            },
+        }
+
     @app.get("/api/v1/graph")
     def graph(mode: Mode = "real"):
         # Already a strictly constructed public DTO; avoid FastAPI's recursive
@@ -1153,16 +1200,20 @@ def create_app(
         return Response(stream.getvalue(), media_type="image/png")
 
     @app.get("/api/v1/masks")
-    def masks(mode: Mode = "real"):
+    def masks(
+        mode: Mode = "real",
+        image: Annotated[str | None, Query(max_length=80)] = None,
+    ):
         if audience == "p3":
             raise HTTPException(403, "Mask and contour routes are restricted to P2")
         if mode == "synthetic":
-            image = np.array(data.image("shape-1", mode, True).convert("L"))
+            synthetic_identifier = image or "shape-1"
+            mask = np.array(data.image(synthetic_identifier, mode, True).convert("L"))
             return {
                 "synthetic": True,
-                "summary": mask_morphology(image),
-                "detail": mask_morphology(image),
-                "image": "shape-1",
+                "summary": mask_morphology(mask),
+                "detail": mask_morphology(mask),
+                "image": synthetic_identifier,
                 "real_segmentation_performance": None,
             }
         eligible = data.rows("real")
@@ -1172,7 +1223,14 @@ def create_app(
             if mask_rows is not None
             else set()
         )
-        identifier = next((r["id"] for r in eligible if r["id"] in mask_ids), None)
+        candidate = (
+            image
+            if image in mask_ids
+            else next((r["id"] for r in eligible if r["id"] in mask_ids), None)
+        )
+        if image is not None and image not in mask_ids:
+            raise HTTPException(404, "Mask unavailable")
+        identifier: str | None = str(candidate) if candidate is not None else None
         provenance = data.read("reports/v0.4.0/mask_provenance.json") or {}
         if provenance.get("research_use_rights_verified") is not True:
             identifier = None

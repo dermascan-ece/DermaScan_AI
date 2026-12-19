@@ -187,6 +187,27 @@ def test_subgraph_remaps_all_relationships_and_reports_real_component_counts(cli
     assert components == [{"id": 0, "nodes": 96, "critical_nodes": 96}]
 
 
+def test_catalogue_statistics_are_bounded_and_match_synthetic_rows(client):
+    response = client.get("/api/v1/catalogue/statistics?mode=synthetic")
+    assert response.status_code == 200
+    value = response.json()
+    assert value["synthetic"] is True
+    assert value["scope"] == "training"
+    assert value["rows"] == 96
+    assert value["measures"]["brightness"]["n"] == 96
+    assert sum(value["measures"]["brightness"]["counts"]) == 96
+    assert "items" not in value
+
+
+def test_masks_can_measure_the_selected_synthetic_image(client):
+    response = client.get("/api/v1/masks?mode=synthetic&image=shape-2")
+    assert response.status_code == 200
+    value = response.json()
+    assert value["image"] == "shape-2"
+    assert value["detail"]["width"] == 256
+    assert value["detail"]["height"] == 256
+
+
 def test_stale_review_protocol_does_not_record_a_vote(client):
     page = client.get("/api/v1/reviews?mode=synthetic").json()
     vote = {
