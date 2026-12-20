@@ -2,10 +2,12 @@
 
 | Jeu | Source | Licence | Accès | Images | Type d'image | Teinte de peau | Date d'accès |
 |-----|--------|---------|-------|--------|--------------|----------------|--------------|
-| HAM10000 | Harvard Dataverse (doi:10.7910/DVN/DBW86T) | CC BY-NC 4.0 | Conditions d'utilisation à accepter avant le téléchargement | 10 015 | Dermoscopie | Non renseigné | `2026-11-30` |
-| PAD-UFES-20 | Mendeley Data (doi:10.17632/zr7vgbcyr2.1) | CC BY 4.0 | Téléchargement direct | 2 298 | Photos cliniques au smartphone | Type de Fitzpatrick renseigné | `2026-30-11` |
-| DDI | Stanford AIMI (via Redivis) | Accord d'utilisation de recherche Stanford | Inscription individuelle obligatoire, lien non partageable | 656 | Photos cliniques | Fitzpatrick I-II, III-IV, V-VI | `à débloquer avant le point de décision de S4` |
-| Archive ISIC | isic-archive.com | CC-0, CC-BY ou CC-BY-NC, par image | Libre, par API ou instantané AWS (61 Go) | 1279 | Photos cliniques ou dermoscopie | Type de Fitzpatrick renseigné | `2026-02-12` |
+| HAM10000 | Harvard Dataverse (doi:10.7910/DVN/DBW86T) | CC BY-NC 4.0 | Conditions d'utilisation à accepter avant le téléchargement | 10 015 | Dermoscopie | Non renseigné | `2026-11-30`|
+| PAD-UFES-20 | Mendeley Data (doi:10.17632/zr7vgbcyr2.1) | CC BY 4.0 | Téléchargement direct | 2 298 | Photos cliniques au smartphone | Type de Fitzpatrick renseigné | `2026-11-30`|
+| DDI | Stanford AIMI (via Redivis) | Accord d'utilisation de recherche Stanford | Inscription individuelle obligatoire, lien non partageable | 656 | Photos cliniques | Fitzpatrick I-II, III-IV, V-VI | `à débloquer avant le point de décision de S4`|
+| Archive ISIC | isic-archive.com | CC-0, CC-BY ou CC-BY-NC, par image | Libre, par API ou instantané AWS (61 Go) | 1279 | Photos cliniques ou dermoscopie | Type de Fitzpatrick renseigné | `2026-02-12`|
+
+*Les sorties des notebooks viennent d'une exécution locale; elles se reproduisent avec les données téléchargées selon leurs licences.*
 
 ## HAM10000
 
@@ -77,5 +79,5 @@ Biopsie (histo) `5 340 images` (53,3 %), suivi (follow_up) `3 704` (37,0 %), con
 - ISIC : filtrer par licence image par image ; attention aux doublons avec HAM10000, déjà présent dans l'archive.
 
 ## Points confirmés
-- PanDerm (licence CC-BY-NC-ND 4.0) : usage et ajustement dans le cadre du projet autorisés par [nom de l'encadrant], oralement, le 3 décembre 2026.
-- DDI (accord de recherche Stanford) : usage pour l'évaluation, avec redimensionnement des images, autorisé par [nom de l'encadrant], oralement, le 3 décembre 2026. Redimensionnement fait en mémoire, sans enregistrer de copie modifiée.
+- PanDerm (licence CC-BY-NC-ND 4.0) : usage et ajustement dans le cadre du projet autorisés par Dr Ridene TAHA, oralement, le 3 décembre 2026.
+- DDI (accord de recherche Stanford) : usage pour l'évaluation, avec redimensionnement des images, autorisé par Dr Ridene TAHA, oralement, le 3 décembre 2026. Redimensionnement fait en mémoire, sans enregistrer de copie modifiée.
