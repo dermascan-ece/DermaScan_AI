@@ -47,22 +47,24 @@ tests/         tests unitaires, d'intégration et de bout en bout
 
 ```bash
 git clone "https://github.com/dermascan-ece/DermaScan_AI.git"
-cd DermaScan-AI
+cd DermaScan_AI
 python -m venv .venv
 source .venv/bin/activate          # Windows (PowerShell) : .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt   # complet (entraînement, évaluation)
-# ou : pip install -r requirements.txt  # API seule
+ou : pip install -r requirements.txt  # API seule
+
+# Python 3.14.7 (version utilisée pour le développement)
 ```
 
 ## Lancer l'API
 
 ```bash
-uvicorn [à compléter : module]:app --reload
+L'API n'est pas encore implémentée sur cette branche (partie P4)
 ```
 
 Routes prévues : `POST /analyze`, `GET /health`, `GET /model-info`, `GET /metrics`, documentation interactive sur `GET /docs`.
 
-Poids du modèle : à télécharger depuis [Google drive](https://drive.google.com/file/d/15O0tOn765eeypYwy2u4s38abMiTlUpWE/view?usp=drive_link) et à placer dans `data/raw`.
+Poids du modèle : à télécharger depuis [Google drive](https://drive.google.com/drive/folders/1LtavU03EO1PNIopt2MtsSTckRvAjv_Pl?usp=drive_link) et à placer dans `data/raw`.
 
 ## Organisation de l'équipe
 
