@@ -4,6 +4,10 @@
 
 Les points marqués **À trancher** n'ont pas encore de valeur retenue.
 
+> **Origine du brouillon.** Ce document a été rédigé avec l'aide d'un assistant de code (Claude). Les valeurs proposées doivent être relues et validées par l'équipe avant usage.
+>
+> **Lien avec la PR [#9](https://github.com/dermascan-ece/DermaScan_AI/pull/9)** (P2). Le contrat d'API doit être décidé avec P3 et P4, pas par P2 seule. La PR #9 doit s'aligner sur ce document, ou le document doit être amendé d'un commun accord avant fusion.
+
 ## 1. Fonction `predict` (P3 → P4)
 
 P4 transmet à `predict` une image déjà décodée et validée (RGB). `predict` renvoie un objet `Prediction`.
