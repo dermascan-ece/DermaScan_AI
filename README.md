@@ -85,7 +85,7 @@ Poids du modèle : à télécharger depuis [Google drive](https://drive.google.c
 
 ## Statut
 
-Projet en cours (cadrage). Version du cahier des charges : 0.1.
+Projet en cours. Cahier des charges : version 0.2 (10 décembre 2026). Conception UML faite (livrable 2) ; audit des données et code d'évaluation en cours (P2).
 
 ## Licence
 
