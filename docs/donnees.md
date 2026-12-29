@@ -41,7 +41,9 @@
 
 **Répartition** : I-II 1 029, III-IV 454, V-VI 11. Les 804 images sans teinte sont toutes ACK, NEV ou SEK et n'ont aucune donnée clinique du questionnaire ; tous les BCC, SCC et MEL ont une teinte. Seulement 52 mélanomes (38 en I-II, 14 en III-IV, 0 en V-VI).
 
-**Les teintes foncées (11 images) sont trop rares pour évaluer le modèle** : l'évaluation par teinte foncée repose sur DDI. Découpage par patient_id.
+**Les teintes foncées (11 images) sont trop rares pour évaluer le modèle** : l'évaluation par teinte foncée repose sur DDI. PAD-UFES-20 sert à l'évaluation externe : le modèle ne s'y entraîne pas. Un patient a souvent plusieurs lésions et plusieurs photos : les intervalles de confiance se calculent par `patient_id`, pas par image. Un découpage par patient serait nécessaire seulement si une partie du jeu est réservée au réglage du seuil de rejet (décision à prendre avec P3).
+
+Les 804 images sans teinte ne peuvent pas entrer dans l'évaluation par teinte. Comme elles sont toutes non malignes (ACK précancéreuse, NEV et SEK bénignes), cette évaluation sous-représente les lésions non malignes : à garder en tête pour la spécificité.
 
 **Les classes de diagnostic diffèrent de HAM10000** : voir la section Correspondance des diagnostics ci-dessous (à valider avec P3).
 
