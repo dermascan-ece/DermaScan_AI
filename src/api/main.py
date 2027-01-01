@@ -3,23 +3,26 @@
 Routes :
 - GET /health
 - POST /analyze : contrat proposé dans docs/interface.md (à valider par P3, P4 et P5).
+- GET /model-info et GET /metrics : informations et métriques du modèle.
 
-Le modèle n'est pas encore branché : tant qu'aucun prédicteur n'est installé dans
-``app.state.predicteur``, POST /analyze répond 503 (modele_indisponible).
-GET /model-info et GET /metrics suivront (issue #11).
+Le modèle n'est pas encore branché. Les composants sont injectés dans ``app.state`` :
+``predicteur`` (POST /analyze), ``info_modele`` et ``metriques``. Tant qu'ils sont absents,
+les routes correspondantes répondent 503 (modele_indisponible).
 """
 
 from __future__ import annotations
 
 import io
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, get_args
 
 from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.responses import JSONResponse
 from PIL import Image
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+ClasseLesion = Literal["akiec", "bcc", "bkl", "df", "mel", "nv", "vasc"]
+CLASSES: tuple[ClasseLesion, ...] = get_args(ClasseLesion)
 FORMATS_ACCEPTES = frozenset({"JPEG", "PNG"})
 TAILLE_MAX_OCTETS = 10 * 1024 * 1024
 AVERTISSEMENT = (
@@ -59,11 +62,48 @@ class ErreurApi(Exception):
 
 
 class ReponseAnalyse(BaseModel):
-    categorie: Literal["akiec", "bcc", "bkl", "df", "mel", "nv", "vasc"]
+    categorie: ClasseLesion
     score: float = Field(ge=0.0, le=1.0)
     incertitude: float = Field(ge=0.0, le=1.0)
     recommandation: Recommandation
     avertissement: str
+
+
+class InfoModele(BaseModel):
+    """Fiche du modèle, renvoyée par GET /model-info (proposition, à valider par P3)."""
+
+    nom: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    classes: list[ClasseLesion]
+    jeu_test: str = Field(min_length=1)
+
+    @field_validator("classes")
+    @classmethod
+    def _classes_dans_l_ordre(cls, valeur: list[ClasseLesion]) -> list[ClasseLesion]:
+        # L'ordre des classes conditionne les colonnes des probabilités : il doit être figé.
+        if tuple(valeur) != CLASSES:
+            raise ValueError(
+                f"Les classes doivent être exactement {list(CLASSES)}, dans cet ordre."
+            )
+        return valeur
+
+
+class Metriques(BaseModel):
+    """Métriques d'évaluation, renvoyées par GET /metrics (proposition, à valider par P3)."""
+
+    jeu_test: str = Field(min_length=1)
+    n_test: int = Field(ge=1)
+    sensibilite_par_classe: dict[ClasseLesion, float]
+    auc_par_classe: dict[ClasseLesion, float]
+
+    @field_validator("sensibilite_par_classe", "auc_par_classe")
+    @classmethod
+    def _valeurs_entre_0_et_1(
+        cls, valeur: dict[ClasseLesion, float]
+    ) -> dict[ClasseLesion, float]:
+        if any(not 0.0 <= v <= 1.0 for v in valeur.values()):
+            raise ValueError("Les valeurs doivent être comprises entre 0 et 1.")
+        return valeur
 
 
 app = FastAPI(
@@ -74,6 +114,8 @@ app = FastAPI(
     ),
 )
 app.state.predicteur = None
+app.state.info_modele = None
+app.state.metriques = None
 
 
 @app.exception_handler(ErreurApi)
@@ -87,6 +129,26 @@ async def gerer_erreur_api(request: Request, exc: ErreurApi) -> JSONResponse:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/model-info", response_model=InfoModele)
+def model_info(request: Request) -> InfoModele:
+    info: InfoModele | None = request.app.state.info_modele
+    if info is None:
+        raise ErreurApi(
+            503, "modele_indisponible", "Informations du modèle non disponibles."
+        )
+    return info
+
+
+@app.get("/metrics", response_model=Metriques)
+def metriques(request: Request) -> Metriques:
+    resultats: Metriques | None = request.app.state.metriques
+    if resultats is None:
+        raise ErreurApi(
+            503, "modele_indisponible", "Métriques d'évaluation non disponibles."
+        )
+    return resultats
 
 
 def _lire_image(contenu: bytes) -> Image.Image:
