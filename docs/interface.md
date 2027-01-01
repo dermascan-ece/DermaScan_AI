@@ -53,9 +53,38 @@ Quand `statut` vaut `qualite_insuffisante`, les champs `categorie`, `score` et `
 
 Déjà implémentée dans la PR [#12](https://github.com/dermascan-ece/DermaScan_AI/pull/12) : `{"status": "ok"}`.
 
-### `GET /model-info` et `GET /metrics`
+### `GET /model-info`
 
-Non définies ici. À décrire quand P3 aura fixé les métriques d'évaluation.
+Fiche du modèle. Proposition de champs, à valider par P3 :
+
+```json
+{
+  "nom": "M0",
+  "version": "0.1",
+  "classes": ["akiec", "bcc", "bkl", "df", "mel", "nv", "vasc"],
+  "jeu_test": "HAM10000 (découpage figé par lesion_id, PR #15)"
+}
+```
+
+- `classes` doit contenir exactement les 7 classes, **dans cet ordre** : l'ordre définit les colonnes des probabilités.
+
+### `GET /metrics`
+
+Métriques d'évaluation issues du notebook 06. Proposition de champs, à valider par P3 :
+
+```json
+{
+  "jeu_test": "HAM10000 (test)",
+  "n_test": 1497,
+  "sensibilite_par_classe": {"akiec": 0.80, "bcc": 0.65, "mel": 0.74, "nv": 0.76, "...": "..."},
+  "auc_par_classe": {"akiec": 0.999, "bcc": 0.983, "mel": 0.989, "nv": 0.994, "...": "..."}
+}
+```
+
+- Toutes les valeurs sont comprises entre 0 et 1.
+- Les chiffres ci-dessus sont ceux du jeu de test **simulé** du notebook 06 : ils n'ont aucune valeur scientifique.
+
+**Réponses communes** : tant que la fiche ou les métriques ne sont pas chargées, ces deux routes renvoient `503` avec `{"erreur": "modele_indisponible", "message": "..."}`.
 
 ## 3. Points à trancher
 
