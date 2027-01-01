@@ -45,24 +45,48 @@ tests/         tests unitaires, d'intégration et de bout en bout
 
 ## Installation
 
+Version de Python utilisée pour le développement : 3.14.7.
+
 ```bash
-git clone "https://github.com/dermascan-ece/DermaScan_AI.git"
+git clone https://github.com/dermascan-ece/DermaScan_AI.git
 cd DermaScan_AI
 python -m venv .venv
-source .venv/bin/activate          # Windows (PowerShell) : .venv\Scripts\Activate.ps1
-pip install -r requirements-dev.txt   # complet (entraînement, évaluation)
-ou : pip install -r requirements.txt  # API seule
+```
 
-# Python 3.14.7 (version utilisée pour le développement)
+Activer l'environnement :
+
+```powershell
+.venv\Scripts\Activate.ps1      # Windows (PowerShell)
+```
+
+```bash
+source .venv/bin/activate       # macOS / Linux
+```
+
+Installer les dépendances :
+
+```bash
+pip install -r requirements.txt       # API seule
+pip install -r requirements-dev.txt   # complet : entraînement, évaluation, tests (inclut requirements.txt)
 ```
 
 ## Lancer l'API
 
+L'API (issue P4) est en cours de revue. Les commandes ci-dessous valent une fois ses branches fusionnées dans `main`. Sans modèle chargé, `POST /analyze`, `GET /model-info` et `GET /metrics` répondent `503`.
+
 ```bash
-L'API n'est pas encore implémentée sur cette branche (partie P4)
+uvicorn src.api.main:app --reload
 ```
 
-Routes prévues : `POST /analyze`, `GET /health`, `GET /model-info`, `GET /metrics`, documentation interactive sur `GET /docs`.
+Puis ouvrir la documentation interactive sur http://127.0.0.1:8000/docs.
+
+Tests :
+
+```bash
+pytest
+```
+
+Routes : `GET /health`, `POST /analyze`, `GET /model-info`, `GET /metrics`. Le contrat est décrit dans [docs/interface.md](docs/interface.md).
 
 Poids du modèle : à télécharger depuis [Google drive](https://drive.google.com/drive/folders/1LtavU03EO1PNIopt2MtsSTckRvAjv_Pl?usp=drive_link) et à placer dans `data/raw`.
 
